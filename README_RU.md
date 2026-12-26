@@ -27,7 +27,7 @@
 
 <p align="center"><a href="README.md">English</a> · Русский</p>
 
-Исходники: [Linux](Linux/source/) · [Windows](Windows/source/). Скачать: [IRVIO 2.0.1226 RC для Ubuntu и Windows 11](https://github.com/Irviodotnet/Irvio/releases/tag/v2.0.1226-rc.1) (с контрольными суммами SHA-256).
+Исходники: [Linux](Linux/source/) · [Windows](Windows/source/). Скачать: [IRVIO 2.0.1226 RC для Ubuntu и Windows 11](https://github.com/Irviotech/Irvio/releases/tag/v2.0.1226-rc.1) (с контрольными суммами SHA-256).
 
 > [!WARNING]
 > Возможны некоторые первоначальные проблемы со стабильностью сети — приносим извинения; всё-таки это бета-версия.
