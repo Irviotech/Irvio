@@ -27,7 +27,7 @@
 
 <p align="center">English · <a href="README_RU.md">Русский</a></p>
 
-Sources: [Linux](Linux/source/) · [Windows](Windows/source/). Installers: [IRVIO 1.0 release](https://github.com/Irviodotnet/Irvio/releases/tag/v1.0.0). Package versions and build provenance: [Release notes](RELEASE_NOTES.md).
+Sources: [Linux](Linux/source/) · [Windows](Windows/source/). Download: [IRVIO 2.0.1226 RC for Ubuntu and Windows 11](https://github.com/Irviodotnet/Irvio/releases/tag/v2.0.1226-rc.1) (includes SHA-256 checksums).
 
 > [!WARNING]
 > You might encounter some teething issues regarding network stability—apologies for that; it is, after all, a beta.
@@ -35,11 +35,7 @@ Sources: [Linux](Linux/source/) · [Windows](Windows/source/). Installers: [IRVI
 
 <a id="about"></a>
 
-Here's the network bootstrap link. It introduces you to the IRVIO network — it is **not** a Private VPN invitation:
-
-```text
-irvio-bootstrap:v1:CAEQ5ZfM5Js0GkEKNDEyRDNLb29XQXFKTVNGZTJ1MkxBa1JUQXdCenFXQUQ5TUZQejFrQ2tKdWt0QWJtakxEaG4SCQoEwHy16RCgHxpBCjQxMkQzS29vV0tYWmY0dkpGYnh1R29uS0dWZ1VIa1g0cHVaRDRhRGNRWkFaRnZHWXZnTktqEgkKBMM_jZMQoB8aQQo0MTJEM0tvb1dQRUt2U1dQWXNxaWZWTXFQSmJNVGNMS0dROG85Y0ZDNm94c3A5dWdUS2gyTBIJCgROEdEpEKAf
-```
+On first launch, the desktop client gets the current network bootstrap information from **irvio.net**. You don’t need to paste a link, and discovery does not turn on the VPN. A **Private VPN invitation** is different: it comes from the friend whose connection you want to use.
 
 ## What is IRVIO?
 
@@ -56,7 +52,7 @@ The service infrastructure is separate from the path your traffic takes. **Serve
 | **Global VPN** | The exit country | A suitable Exit Node found in the network |
 | **Private VPN** | A saved connection to a friend | The specific friend sharing their connection |
 
-Both modes work in the **Ubuntu and Windows 11 clients** (well, those are the systems we've actually tested; Windows 10 will probably work just fine too). Both use a direct, one-hop encrypted tunnel. A Windows client can connect to a Linux host, and vice versa.
+Both modes work on **Ubuntu and Windows 11**. A Windows client can connect directly to a Linux host, and vice versa.
 
 ### Taking part in Global VPN
 
@@ -106,13 +102,13 @@ flowchart LR
     H -. Private VPN availability announcement .-> S
 ```
 
-Just like in Global VPN, servers help devices find one another and establish a connection, while user traffic travels directly between the devices. Private VPN still relies on IRVIO's discovery infrastructure, though: it is not a standalone, serverless VPN. Whether a direct connection can be established depends on the networks and NAT on both sides, so it isn't guaranteed to work everywhere (our rough guess is that things should work out in about 90% of cases; symmetric NAT can be a problem, although we don't encounter it all that often).
+IRVIO servers help the two devices find each other. Once connected, traffic goes directly between the devices. Some networks or NAT configurations can prevent a direct connection.
 
 ### Share your internet connection
 
-1. Install IRVIO and import the network bootstrap link if you haven't already (you'll find it at the top of this README).
+1. Open IRVIO and let it find the network.
 2. Open **Private VPN** and click **Share my internet**.
-3. In the invitation window, copy the link or save the QR code. Send it directly to your friend.
+3. To share **only your internet**, leave **Access to this PC** off. To also allow remote access for this friend, turn it on. Create the invitation and send its link or QR code privately.
 4. Keep IRVIO running and sharing enabled. When your friend connects, you'll see their connection on this screen.
 5. If you have a Linux host (a VDS, an always-on VM, or something similar), you can use **`--persistent`** to keep the Exit Node running there, even after a reboot.
 
@@ -124,7 +120,7 @@ That one-hour limit applies to the **first use of the invitation**, not to the p
 
 ### Connect through a friend's internet connection
 
-1. Install IRVIO and import the network bootstrap link to access the discovery infrastructure (it's at the top of this README).
+1. Open IRVIO and have your friend’s **private invitation** ready.
 2. Open **Private VPN → Connect to a friend**.
 3. Paste your friend's invitation or click **Import QR image**, then **CONNECT**.
 4. Wait for **CONNECTED**. Your traffic now reaches the internet through your friend's connection.
@@ -135,13 +131,15 @@ To remove a saved connection to a friend from your own device, open the correspo
 
 ### What exactly does your friend get access to?
 
-This mode provides **internet access**, not access to your local network, files, RDP, or VNC. It doesn't turn a friend's home network into a remote-access network.
+By default, your friend gets **internet access only**. **Access to this PC** is a separate permission for each friend. You can turn it on or off later next to their PeerID without revoking internet sharing.
+
+For remote access, send your friend the address shown as **This PC’s tunnel IP**. Once connected, they can enter it in their usual SSH (TCP 22), Remote Desktop/RDP (TCP 3389), or VNC (TCP 5900) client. Enable the corresponding service on the sharing PC first. Its normal login still applies. IRVIO does not share the rest of your LAN.
 
 The current UI keeps these actions separate: Global VPN with connection sharing, connecting to a friend, or private sharing on its own. While you're connected through a friend, **Share my internet** is unavailable. Private VPN doesn't build chains of multiple VPN hops.
 
 ### Sharing IRVIO network links
 
-If you need to share IRVIO or give someone a link to join the network, don't use the bootstrap link from this repository. There are lots of bootstrap servers, and the list changes frequently. To share the current list of available servers, open **Share IRVIO** in the UI, generate a fresh QR code or network bootstrap link, and send it to whoever needs it.
+If automatic discovery is unavailable, you can import a trusted network link or QR code manually. To generate one, open **Share IRVIO** on a device that already knows the network. This code introduces a device to IRVIO; it does not grant access to your connection or PC.
 
 <a id="privacy"></a>
 
@@ -196,7 +194,7 @@ irvio
 
 The daemon starts automatically when you open the UI. Next:
 
-1. Import the current network bootstrap link or QR code (the link is at the top of this README).
+1. On first launch, wait for IRVIO to find the network automatically.
 2. Open **Global VPN** and wait for the list of countries.
 3. Choose an exit country.
 4. Click **CONNECT**.
@@ -204,14 +202,14 @@ The daemon starts automatically when you open the UI. Next:
 You don't need to start the daemon manually.
 
 > [!IMPORTANT]
-> Don't run the UI with `sudo`. Importing a bootstrap code doesn't start the VPN by itself: the tunnel comes up after you choose a country and click **CONNECT**.
+> Don’t run the UI with `sudo`. Discovery alone does not start a VPN connection.
 
 ### Windows 11 desktop client
 
 1. Download the Windows x64 installer for your chosen release and verify its checksum.
 2. Run the installer and approve the administrator prompt to install the daemon, driver, and system components.
 3. Open **IRVIO** from the Start menu as a regular user, or from the desktop if you asked the installer to create a shortcut there.
-4. Import the network bootstrap link or QR code (same place as before — at the top of this README).
+4. Wait for IRVIO to find the network automatically.
 5. Choose a country in **Global VPN**, or open **Private VPN** to share your connection or connect to a friend.
 
 You don't need to start the daemon manually or keep the UI running as administrator. The Windows installer may be an unsigned preview build: check the notes for your specific release, and don't assume it has a publisher signature, automatic updates, or installation recovery. Before removing or replacing it, exit through **Shutdown IRVIO**.
