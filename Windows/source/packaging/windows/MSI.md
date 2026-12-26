@@ -18,12 +18,16 @@ declared successful. Do not erase protection or transaction records to retry.
 - Unsigned development preview, local Windows account, desktop role only.
 - Fresh installation, removal retaining profile, reinstallation.
 - No in-place conversion of an EXE/manual installation; uninstall it first.
-- No automatic MSI upgrades or repair in this version; remove and reinstall.
-- Close IRVIO using Shutdown before uninstall. A live UI causes safe refusal.
+- For the official 2.0.1226 MSI, apply the 2.0.1226 → 2.0.1227 MSP (administrator approval). Then uninstall normally in Settings → Apps → Installed apps. No full MSI reinstall is needed for removal. This patch is not for earlier preview versions.
+- Choose Shutdown IRVIO before removal. A clean installation uses the full 2.0.1227 MSI; the application and driver payload are unchanged.
 - Removal does not uninstall unrelated system runtimes or erase user profiles.
 - Publisher signing and broad release/upgrade acceptance remain separate work.
 
 ## Installation choices
+
+The Windows maintenance release treats the live desktop GeoIP database and its two updater sidecars as runtime data, not executables. Payload hashes, ACLs, reparse-point checks and rejection of unknown files remain in effect. Normal uninstall preserves the profile.
+
+To reproduce the servicing pair, use `build-msi.ps1 -Version 2.0.1227 -Service1226` with the original released payload, then `build-servicing-patch.ps1 -BaselineMsi <published-1226.msi> -UpdatedMsi <1227.msi> -WixDirectory <WiX3> -Output <new-directory>`. Do not reuse this product code for unrelated payloads.
 
 The wizard shows the license, destination folder, shortcut choices and final
 confirmation before installing. The default destination is `C:\Program Files\IRVIO`.

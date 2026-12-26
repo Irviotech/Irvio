@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Patch AllowRemoval="no" DisplayName="IRVIO Windows Installer 2.0.1227" Description="Fix removal after an automatic GeoIP update" Manufacturer="IRVIO Project" Classification="Update">
+    <Media Id="5000" Cabinet="irvio-servicing.cab"><PatchBaseline Id="Desktop1226" /></Media>
+    <PatchFamily Id="IRVIODesktopMaintenance" Version="2.0.1227" Supersede="yes">
+      <All />
+    </PatchFamily>
+  </Patch>
+</Wix>

@@ -136,6 +136,15 @@ function Read-IRVIOInstalledManifest([string]$manifestPath,$record,[ValidateSet(
  return $manifest
 }
 
+function Get-IRVIOGeoDataFile([string]$Geo,[ValidateSet('country.mmdb','country.mmdb.bak','country.mmdb.weekly')][string]$Name){
+ $path=Join-Path $Geo $Name
+ Assert-IRVIOInstallerACL $path
+ $item=Get-Item -LiteralPath $path -Force
+ $limit=if($Name -ceq 'country.mmdb.weekly'){64}else{64MB}
+ if($item -isnot [IO.FileInfo] -or $item.Length -gt $limit){throw "Unexpected GeoIP data file: $Name"}
+ return [pscustomobject]@{path=$path;component='geo';size=$item.Length;sha256=(Get-FileHash -LiteralPath $path).Hash}
+}
+
 function Read-IRVIOInstalledImage([string]$Root,[string]$Program,[string]$Driver,$record,[string]$Geo,[ValidateSet('desktop','server')][string]$Role='desktop') {
  foreach($base in @($Root,$Program,$Driver)){Assert-IRVIOInstallerACL $base $true}
  Assert-IRVIOInstallerACL $Geo
@@ -152,6 +161,11 @@ function Read-IRVIOInstalledImage([string]$Root,[string]$Program,[string]$Driver
   while($parent -and $parent -notin @($Root,$Program,$Driver,$Geo)){
    if($parents.Add($parent)){Assert-IRVIOInstallerACL $parent}
    $parent=[IO.Path]::GetDirectoryName($parent)
+  }
+  # Only the live desktop database is runtime data; staged payloads and executables stay pinned.
+  if($Role -ceq 'desktop' -and $file.path -ceq 'geo/country.mmdb' -and $Geo -ieq (Join-Path $Root 'geo')){
+   $files.Add((Get-IRVIOGeoDataFile $Geo 'country.mmdb'))
+   continue
   }
   $item=Get-Item -LiteralPath $target
   if($item -isnot [IO.FileInfo] -or $item.Length -ne $file.size -or (Get-FileHash -LiteralPath $target).Hash -ne $file.sha256){throw "Installed file changed: $($file.path)"}

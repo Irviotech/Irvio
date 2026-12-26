@@ -42,7 +42,17 @@ try {
   }
   'Remove' {
    if(Test-Path -LiteralPath $marker){throw 'Pending MSI transaction requires recovery'}
-   $installed=Read-IRVIOInstallation
+   $svc=Get-CimInstance Win32_Service -Filter "Name='IRVIO'"
+   if($null -ne $svc -and $svc.PathName -match '^"(.+\\daemon\\irviod\.exe)"$'){
+    $program=Split-Path (Split-Path $Matches[1] -Parent) -Parent
+    $owned=@((Join-Path $program 'ui\irvio.exe'),(Join-Path $program 'ui\irvio-ui-bridge.exe'))
+    Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -and $_.ExecutablePath -in $owned} | ForEach-Object {Stop-Process -Id $_.ProcessId -Force}
+   }
+   try{$installed=Read-IRVIOInstallation}catch{
+    . "$PSScriptRoot\recover-desktop.ps1"
+    Restore-IRVIOMissingInstallation $payload $ManifestSHA256
+    $installed=Read-IRVIOInstallation
+   }
    if($installed.record.manifest_sha256 -cne $ManifestSHA256.ToLowerInvariant()){throw 'MSI does not own this installed payload'}
    $sid=$installed.record.desktop_sid
    $paths=@(Get-IRVIOShortcutPaths $installed.record)

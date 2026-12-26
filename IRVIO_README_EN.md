@@ -27,7 +27,7 @@
 
 <p align="center">English · <a href="README_RU.md">Русский</a></p>
 
-Sources: [Linux](Linux/source/) · [Windows](Windows/source/). Download: [IRVIO 2.0.1226 RC for Ubuntu and Windows 11](https://github.com/Irviotech/Irvio/releases/tag/v2.0.1226-rc.1) (includes SHA-256 checksums).
+Sources: [Linux](Linux/source/) · [Windows](Windows/source/). [Download for Ubuntu and Windows 11](https://github.com/Irviotech/Irvio/releases/tag/v2.0.1227) (SHA-256 checksums included). On Windows, use the **MSI** for a fresh install. If version **2.0.1226** is already installed, close IRVIO and apply the **MSP**; you can then remove it normally from Settings → Apps → Installed apps. Your profile is retained.
 
 > [!WARNING]
 > You might encounter some teething issues regarding network stability—apologies for that; it is, after all, a beta.

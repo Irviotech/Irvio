@@ -11,7 +11,8 @@ param(
  [Parameter(Mandatory=$true)][string]$WixDirectory,
  [Parameter(Mandatory=$true)][string]$Output,
  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='1.1.1019',
- [switch]$DevelopmentUnsigned
+ [switch]$DevelopmentUnsigned,
+ [switch]$Service1226
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -20,13 +21,21 @@ if($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess){throw 'Native x6
 if(!$DevelopmentUnsigned){throw 'Release signing is not configured; use explicit DevelopmentUnsigned for lab packages'}
 . "$PSScriptRoot\payload.ps1"
 $manifest=Read-IRVIOPayload $Payload $ManifestSHA256 $true
+$productID='*'
+$repairCondition='NOT REINSTALL'
+if($Service1226){
+ if($ManifestSHA256 -ine '29a61d6743fa58fff0d22001cc1021badb6130b7b626a9b5f8b437fdf7ab84dd' -or $Version -cne '2.0.1227'){throw 'This servicing MSI is only for the published 2.0.1226 payload'}
+ # Keep Windows Installer ownership so the previous release can get the fixed removal actions.
+ $productID='CA5574BA-A551-4577-BBE1-F889D115D6B2'
+ $repairCondition='NOT REINSTALL OR (Installed AND (PATCH OR (REINSTALL=&quot;ALL&quot; AND REINSTALLMODE=&quot;vamus&quot;)))'
+}
 if(Test-Path $Output){throw 'Output must be a new directory'}
 $Output=[IO.Path]::GetFullPath($Output)
 Assert-IRVIOPlainPath ([IO.Path]::GetDirectoryName($Output))
 New-Item -ItemType Directory $Output | Out-Null
 $inputs=New-Item -ItemType Directory "$Output\inputs"
 Copy-Item -LiteralPath $Payload -Destination "$inputs\payload" -Recurse
-$scripts=@('msi-action.ps1','install-desktop.ps1','uninstall-desktop.ps1','installation.ps1','maintenance.ps1','software-update.ps1','payload.ps1','uninstall.ps1')
+$scripts=@('msi-action.ps1','install-desktop.ps1','uninstall-desktop.ps1','installation.ps1','maintenance.ps1','software-update.ps1','payload.ps1','uninstall.ps1','recover-desktop.ps1')
 foreach($name in $scripts){Copy-Item "$PSScriptRoot\$name" $inputs}
 function Escape-XML([string]$s){return [Security.SecurityElement]::Escape($s)}
 $components=New-Object Text.StringBuilder
@@ -74,7 +83,7 @@ Set-Content "$Output\license.rtf" $rtf -Encoding ASCII
 $xml=@"
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
- <Product Id="*" Name="IRVIO (Preview)" Language="1033" Version="$Version" Manufacturer="IRVIO Project" UpgradeCode="677B6D80-1DC9-4496-887E-B7EBC71B277D">
+ <Product Id="$productID" Name="IRVIO (Preview)" Language="1033" Version="$Version" Manufacturer="IRVIO Project" UpgradeCode="677B6D80-1DC9-4496-887E-B7EBC71B277D">
   <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
   <MediaTemplate EmbedCab="yes" />
   <Upgrade Id="677B6D80-1DC9-4496-887E-B7EBC71B277D"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="OTHERIRVIO" /></Upgrade>
@@ -89,7 +98,7 @@ $xml=@"
   <Property Id="ARPURLINFOABOUT" Value="https://irvio.net" />
   <Condition Message="Windows 11 x64 is required.">Installed OR (VersionNT64 AND WINDOWSBUILDREAL &gt;= 22000)</Condition>
   <Condition Message="Uninstall the previous MSI first. Profiles are retained.">Installed OR NOT OTHERIRVIO</Condition>
-  <Condition Message="Repair is not supported in this preview. Uninstall and reinstall to repair.">NOT REINSTALL</Condition>
+  <Condition Message="Use the documented installer servicing command or uninstall and reinstall.">$repairCondition</Condition>
   <Condition Message="MSI rollback must be enabled.">NOT RollbackDisabled</Condition>
   <Directory Id="TARGETDIR" Name="SourceDir"><Directory Id="ProgramFiles64Folder">$directoryXML<Directory Id="INSTALLFOLDER" Name="IRVIO" /></Directory></Directory>
   $components

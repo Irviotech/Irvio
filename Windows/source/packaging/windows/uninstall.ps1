@@ -93,6 +93,13 @@ function Get-UninstallFiles($layout,$manifest,[string]$ManifestCopy){
  foreach($file in $manifest.files){
   if($layout.record.role -ceq 'server' -and $file.path.StartsWith('ui/')){continue}
   $parts=$file.path.Split('/',2)
+  if($layout.record.role -ceq 'desktop' -and $file.path -ceq 'geo/country.mmdb'){
+   $geo=Join-Path $layout.root 'geo'
+   foreach($name in @('country.mmdb','country.mmdb.bak','country.mmdb.weekly')){
+    if(Test-Path -LiteralPath (Join-Path $geo $name)){Get-IRVIOGeoDataFile $geo $name}
+   }
+   continue
+  }
   $base=switch($parts[0]){'daemon'{Join-Path $layout.program 'daemon'};'ui'{Join-Path $layout.program 'ui'};'driver'{$layout.driver};'geo'{Join-Path $layout.root 'geo'};'licenses'{Join-Path $layout.program 'licenses'}}
   [pscustomobject]@{path=([IO.Path]::GetFullPath((Join-Path $base $parts[1])));sha256=$file.sha256;size=$file.size}
  }

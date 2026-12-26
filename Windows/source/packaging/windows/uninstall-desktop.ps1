@@ -105,6 +105,9 @@ try{
    if($kernel.State -eq 4){Invoke-IRVIOMaintenanceSC @('stop','WinDivert')}
    foreach($name in @('IRVIO','IRVIO-Recovery','WinDivert')){Assert-UninstallService $layout $name $false|Out-Null}
    if(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($program+'\',[StringComparison]::OrdinalIgnoreCase)}){throw 'Installed process remains after uninstall stop'}
+   # Re-snapshot mutable data after the writer is stopped, including on journal resume.
+   $files=@(Get-UninstallFiles $layout $manifest $manifestCopy)
+   foreach($path in $roots){Assert-UninstallTree $path $files}
    if(-not $journal.retain_profile){
     Invoke-IRVIOMaintenanceProbe $probe $hash 'remove-profile'
     Assert-IRVIOErasedProfile $root
