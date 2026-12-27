@@ -47,11 +47,12 @@ type RegistrationClient struct {
 	id             RegistrationID
 	privateLocator [32]byte
 
-	context context.Context
-	cancel  context.CancelFunc
-	write   sync.Mutex
-	once    sync.Once
-	wg      sync.WaitGroup
+	context   context.Context
+	cancel    context.CancelFunc
+	write     registrationWriter
+	once      sync.Once
+	closeDone chan struct{}
+	wg        sync.WaitGroup
 
 	mu                sync.Mutex
 	serverIncarnation uint64
@@ -131,10 +132,9 @@ func openRegistration(ctx context.Context, options RegistrationClientOptions, lo
 	if err != nil {
 		return nil, err
 	}
-	if private {
-		stop := context.AfterFunc(ctx, func() { _ = stream.Reset() })
-		defer stop()
-	}
+	resetDone := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { _ = stream.Reset(); close(resetDone) })
+	defer stop()
 	fail := func(cause error) (*RegistrationClient, error) {
 		_ = stream.Reset()
 		return nil, cause
@@ -179,6 +179,13 @@ func openRegistration(ctx context.Context, options RegistrationClientOptions, lo
 	if private && (receipt.Receipt.DescriptorID != descriptor.ID || receipt.Receipt.DescriptorVersion != descriptor.Version) {
 		return fail(ErrConflict)
 	}
+	if !stop() {
+		<-resetDone
+		return fail(ctx.Err())
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
 	runContext, cancel := context.WithCancel(context.Background())
 	registration := &RegistrationClient{
 		host: options.Host, server: options.Server, config: options.Config, handler: options.Handler,
@@ -200,6 +207,8 @@ func (r *RegistrationClient) Update(ctx context.Context, signedDescriptor []byte
 	if ctx == nil {
 		return ErrInvalid
 	}
+	ctx, cancel := context.WithTimeout(ctx, r.config.PendingTimeout)
+	defer cancel()
 	descriptor, err := verifyDescriptor(signedDescriptor, r.host.ID(), r.config.Now(), r.privateLocator != ([32]byte{}))
 	if err != nil {
 		return err
@@ -216,13 +225,13 @@ func (r *RegistrationClient) Update(ctx context.Context, signedDescriptor []byte
 	serverIncarnation := r.serverIncarnation
 	r.update = update
 	r.mu.Unlock()
-	if err := r.writeFrame(&irviov1.RendezvousFrame{Message: &irviov1.RendezvousFrame_Update{
+	if err := r.write.write(ctx, r.stream, &irviov1.RendezvousFrame{Message: &irviov1.RendezvousFrame_Update{
 		Update: &irviov1.RendezvousUpdate{
 			ProtocolVersion: ProtocolVersion, ServerIncarnation: serverIncarnation,
 			RegistrationId:     append([]byte(nil), r.id[:]...),
 			SignedAnnouncement: append([]byte(nil), signedDescriptor...),
 		},
-	}}); err != nil {
+	}}, frameLimit(r.privateLocator != ([32]byte{})), r.config.PendingTimeout); err != nil {
 		r.finishUpdate(update, err)
 		return err
 	}
@@ -344,6 +353,12 @@ func (r *RegistrationClient) readLoop() {
 			r.handleIncoming(value.Signal)
 		case *irviov1.RendezvousFrame_Error:
 			err := errorFromWire(value.Error)
+			// NOT_FOUND with a signal handle belongs to that exchange, not to the registration or its UPDATE.
+			if err == ErrNotFound {
+				if _, idErr := requestID(value.Error.GetRequestId()); idErr == nil {
+					continue
+				}
+			}
 			r.mu.Lock()
 			update := r.update
 			if update != nil {
@@ -437,9 +452,7 @@ func (r *RegistrationClient) nextHeartbeat() time.Duration {
 }
 
 func (r *RegistrationClient) writeFrame(frame *irviov1.RendezvousFrame) error {
-	r.write.Lock()
-	defer r.write.Unlock()
-	return writeProtoFrameLimit(r.stream, frame, frameLimit(r.privateLocator != ([32]byte{})))
+	return r.write.write(r.context, r.stream, frame, frameLimit(r.privateLocator != ([32]byte{})), r.config.PendingTimeout)
 }
 
 func (r *RegistrationClient) setTerminal(err error) {
@@ -477,7 +490,17 @@ func (r *RegistrationClient) Close(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timeout := r.config.PendingTimeout
+	if timeout <= 0 {
+		timeout = DefaultConfig().PendingTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	r.once.Do(func() {
+		r.closeDone = make(chan struct{})
 		r.mu.Lock()
 		r.closed = true
 		incarnation := r.serverIncarnation
@@ -487,27 +510,38 @@ func (r *RegistrationClient) Close(ctx context.Context) error {
 			close(update.done)
 		}
 		r.mu.Unlock()
-		_ = r.writeFrame(&irviov1.RendezvousFrame{Message: &irviov1.RendezvousFrame_Unregister{
-			Unregister: &irviov1.RendezvousUnregister{
-				ProtocolVersion: ProtocolVersion, ServerIncarnation: incarnation,
-				RegistrationId:       append([]byte(nil), r.id[:]...),
-				AcceptingNewSessions: false,
-			},
-		}})
-		r.cancel()
-		_ = r.stream.Close()
+
+		go func() {
+			defer close(r.closeDone)
+			resetDone := make(chan struct{})
+			stopReset := context.AfterFunc(ctx, func() { _ = r.stream.Reset(); close(resetDone) })
+			defer func() {
+				if !stopReset() {
+					<-resetDone
+				}
+			}()
+			_ = r.write.write(ctx, r.stream, &irviov1.RendezvousFrame{Message: &irviov1.RendezvousFrame_Unregister{
+				Unregister: &irviov1.RendezvousUnregister{
+					ProtocolVersion: ProtocolVersion, ServerIncarnation: incarnation,
+					RegistrationId:       append([]byte(nil), r.id[:]...),
+					AcceptingNewSessions: false,
+				},
+			}}, frameLimit(r.privateLocator != ([32]byte{})), timeout)
+			r.cancel()
+			if ctx.Err() != nil {
+				_ = r.stream.Reset()
+			} else {
+				_ = r.stream.Close()
+			}
+			r.wg.Wait()
+		}()
 	})
-	done := make(chan struct{})
-	go func() { r.wg.Wait(); close(done) }()
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	select {
-	case <-done:
-		return nil
+	case <-r.closeDone:
+		return ctx.Err()
 	case <-ctx.Done():
+		r.cancel()
 		_ = r.stream.Reset()
-		<-done
 		return ctx.Err()
 	}
 }

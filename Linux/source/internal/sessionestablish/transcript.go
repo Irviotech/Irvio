@@ -291,6 +291,9 @@ func validatePayload(payload *irviov1.SessionEstablishPayload, signer, expectedR
 			len(body.Offer.IceOffer.GetDescription().GetCandidates()) > 16 {
 			return ErrInvalid
 		}
+		if !validBSEOffer(body.Offer) {
+			return ErrInvalid
+		}
 	case *irviov1.SessionEstablishPayload_Answer:
 		if payload.Kind != irviov1.SessionEstablishKind_SESSION_ESTABLISH_KIND_ANSWER ||
 			body.Answer == nil || len(body.Answer.OfferHash) != HashSize ||
@@ -300,6 +303,9 @@ func validatePayload(payload *irviov1.SessionEstablishPayload, signer, expectedR
 			body.Answer.ExitControlPort == 0 || body.Answer.ExitControlPort > 65535 ||
 			len(body.Answer.AwgProfileHash) != HashSize ||
 			body.Answer.ActivationDeadlineUnix <= now.Unix() {
+			return ErrInvalid
+		}
+		if !validBSEAnswer(body.Answer) {
 			return ErrInvalid
 		}
 	case *irviov1.SessionEstablishPayload_Decline:

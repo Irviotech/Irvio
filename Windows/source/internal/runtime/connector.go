@@ -34,6 +34,7 @@ import (
 type GenerationSource func() *transportgen.Generation
 
 type InstallRequest struct {
+	BSEProfile            sessionBSEProfile
 	LocalPeer             peer.ID
 	RemotePeer            peer.ID
 	Transport             *transportgen.Generation
@@ -45,6 +46,7 @@ type InstallRequest struct {
 	TunnelControl         []netip.Prefix
 	TunnelControlEndpoint netip.AddrPort
 	BeforeUserRoutes      func(context.Context) (io.Closer, error)
+	SelectedRouting       SelectedSessionRouting
 }
 
 type SessionInstaller interface {

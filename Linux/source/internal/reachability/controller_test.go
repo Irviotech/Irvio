@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
-	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
 )
 
 type fakeAttestor struct {
@@ -108,6 +108,101 @@ func TestControllerQuorumNetworkInvalidationAndDisable(t *testing.T) {
 	disabled := controller.Snapshot()
 	if disabled.State != StateDisabled || disabled.Requested || disabled.Generation <= invalid.Generation {
 		t.Fatalf("disabled snapshot=%+v", disabled)
+	}
+}
+
+func TestPublicationRetriesSameProofAndWithdrawal(t *testing.T) {
+	c, att, req := controllerFixture(t)
+	c.config.RetryDelay = 10 * time.Millisecond
+	var mu sync.Mutex
+	var published []time.Time
+	fail := errors.New("local publication failed")
+	c.config.Publish = func(_ context.Context, p *Proof) error {
+		mu.Lock()
+		defer mu.Unlock()
+		var expiry time.Time
+		if p != nil {
+			expiry = p.ExpiresAt
+		}
+		published = append(published, expiry)
+		if len(published)%2 == 1 {
+			return fail
+		}
+		return nil
+	}
+	if err := c.Enable(context.Background(), req); !errors.Is(err, fail) {
+		t.Fatalf("enable: %v", err)
+	}
+	check := func(n int) {
+		t.Helper()
+		until := time.Now().Add(2 * time.Second)
+		for time.Now().Before(until) {
+			mu.Lock()
+			count := len(published)
+			mu.Unlock()
+			if count == n && c.Snapshot().PublicationError == nil {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("publication did not converge: %+v", c.Snapshot())
+	}
+	check(2)
+	att.mu.Lock()
+	calls := att.calls
+	att.mu.Unlock()
+	if calls != len(req.Verifiers) {
+		t.Fatalf("re-attested instead of retrying publication: %d", calls)
+	}
+	if err := c.Disable(context.Background()); !errors.Is(err, fail) {
+		t.Fatal(err)
+	}
+	check(4)
+	mu.Lock()
+	defer mu.Unlock()
+	if published[0].IsZero() || published[0] != published[1] || !published[2].IsZero() || !published[3].IsZero() {
+		t.Fatal(published)
+	}
+}
+
+func TestFailedPublicationFencedByNewGeneration(t *testing.T) {
+	c, _, req := controllerFixture(t)
+	c.config.RetryDelay = time.Hour
+	published := 0
+	c.config.Publish = func(_ context.Context, p *Proof) error {
+		if p != nil {
+			published++
+			return errors.New("publication rejected")
+		}
+		return nil
+	}
+	if c.Enable(context.Background(), req) == nil {
+		t.Fatal("expected publish failure")
+	}
+	token := c.Snapshot().Generation
+	if err := c.InvalidateNetwork(context.Background(), req.NetworkGeneration+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.retryPublication(context.Background(), token); !errors.Is(err, ErrStaleGeneration) {
+		t.Fatalf("stale retry: %v", err)
+	}
+	if published != 1 || !c.Snapshot().Proof.ExpiresAt.IsZero() {
+		t.Fatal("obsolete proof republished")
+	}
+}
+
+func TestPublicationCannotRetryExpiredProof(t *testing.T) {
+	c, _, req := controllerFixture(t)
+	result := c.collect(context.Background(), req)
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	c.snapshot.Generation = 1
+	c.snapshot.Proof = result.proof
+	c.config.Now = func() time.Time { return result.proof.ExpiresAt }
+	c.config.Publish = func(context.Context, *Proof) error { t.Fatal("expired proof reached publisher"); return nil }
+	if err := c.retryPublication(context.Background(), 1); !errors.Is(err, ErrExpired) {
+		t.Fatalf("expired retry: %v", err)
 	}
 }
 

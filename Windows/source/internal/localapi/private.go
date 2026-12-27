@@ -32,10 +32,15 @@ func ValidatePrivateCommand(command *localv1.PrivateCommand) error {
 	}
 	var fields uint64
 	switch command.Action {
+	case localv1.PrivateAction_PRIVATE_ACTION_SET_HOST_ACCESS:
+		fields = 1<<2 | 1<<9
+		if command.PeerId == "" {
+			return privateaccess.ErrInvalid
+		}
 	case localv1.PrivateAction_PRIVATE_ACTION_SET_PERSISTENT_HOSTING:
 		fields = 1 << 7
 	case localv1.PrivateAction_PRIVATE_ACTION_CREATE_INVITATION:
-		fields = 1<<6 | 1<<8
+		fields = 1<<6 | 1<<8 | 1<<9
 		if command.LifetimeSeconds == 0 || command.LifetimeSeconds > 86400 {
 			return privateaccess.ErrInvalid
 		}

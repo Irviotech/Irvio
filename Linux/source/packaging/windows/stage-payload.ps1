@@ -77,6 +77,9 @@ Add-PayloadFile $GeoIP 'geo/country.mmdb'
 Add-PayloadFile $GeoAttribution 'geo/ATTRIBUTION.md'
 
 Assert-PlainPath $UIBundle
+foreach($required in 'irvio-deploy.exe','irvio-deploy.tar.gz'){
+ if(-not (Test-Path -LiteralPath (Join-Path $UIBundle $required) -PathType Leaf)){throw "Deploy SRV component missing from UIBundle: $required"}
+}
 $UIBundle=(Get-Item -LiteralPath $UIBundle).FullName.TrimEnd('\')
 foreach($entry in Get-PlainTree $UIBundle){
  $relative=$entry.FullName.Substring($UIBundle.Length+1).Replace('\','/')
@@ -87,6 +90,7 @@ foreach($entry in Get-PlainTree $UIBundle){
  $allowed=$relative -in @('irvio.exe','irvio-ui-bridge.exe','native_assets.json','data/icudtl.dat','data/app.so')
  $allowed=$allowed -or ($relative -match '^[A-Za-z0-9_.-]+\.dll$')
  $allowed=$allowed -or $relative.StartsWith('data/flutter_assets/')
+ $allowed=$allowed -or $relative -in @('irvio-deploy.exe','irvio-deploy.tar.gz')
  if(-not $allowed){throw "Unexpected UI file (do not package build/test residue): $relative"}
  if($relative -match '(?i)(^|/)(\.git|\.env|credentials|identity|profile)(/|\.|$)' -or $relative -match '(?i)\.(pdb|key|pem|ps1|bat|cmd|test\.exe)$'){throw "Forbidden UI payload: $relative"}
  Add-PayloadFile $entry.FullName ('ui/'+$relative)

@@ -11,7 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../irvio/irvio_client.dart';
+import '../irvio/website_bootstrap.dart';
 import '../irvio/private_irvio_client.dart';
+import '../irvio/split_irvio_client.dart';
+import '../irvio/geoip_irvio_client.dart';
 import '../l10n/irvio_localizations.dart';
 import '../models/country.dart';
 import '../models/irvio_models.dart';
@@ -20,6 +23,7 @@ import 'linux_notifications.dart';
 import 'private_network_controller.dart';
 
 enum IrvioPage {
+  deploy,
   home,
   settings,
   diagnostics,
@@ -35,6 +39,8 @@ class IrvioAppController extends ChangeNotifier {
     IrvioUiPreferences? preferences,
     IrvioAutostart? autostart,
     IrvioNotificationSink? notifications,
+    this.websiteBootstrap,
+    this.bootstrapStageDuration = const Duration(seconds: 1),
     this.reconnectDelays = const [
       Duration(seconds: 1),
       Duration(seconds: 2),
@@ -60,6 +66,15 @@ class IrvioAppController extends ChangeNotifier {
   final IrvioUiPreferences _preferences;
   final IrvioAutostart _autostart;
   final IrvioNotificationSink _notificationSink;
+  final Future<String> Function()? websiteBootstrap;
+  final Duration bootstrapStageDuration;
+  BootstrapDiscoveryPhase bootstrapDiscovery = BootstrapDiscoveryPhase.none;
+  bool _bootstrapDiscoveryAttempted = false;
+  int _bootstrapDiscoveryEpoch = 0;
+  bool get bootstrapDiscoveryActive =>
+      bootstrapDiscovery == BootstrapDiscoveryPhase.detecting ||
+      bootstrapDiscovery == BootstrapDiscoveryPhase.processing ||
+      bootstrapDiscovery == BootstrapDiscoveryPhase.finished;
   final List<Duration> reconnectDelays;
   final List<Duration> countryRetryDelays;
   final Duration countryRetrySteadyDelay;
@@ -68,6 +83,18 @@ class IrvioAppController extends ChangeNotifier {
   final Duration bootstrapRefreshSteadyInterval;
 
   IrvioClient? _client;
+  GeoIPIrvioClient? get geoIPClient =>
+      daemonAvailable &&
+          _client is GeoIPIrvioClient &&
+          (_client as GeoIPIrvioClient).supportsGeoIPUpdate
+      ? _client as GeoIPIrvioClient
+      : null;
+  SplitIrvioClient? get splitClient =>
+      daemonAvailable &&
+          _client is SplitIrvioClient &&
+          _client!.hello.supportsSplitTunnel
+      ? _client as SplitIrvioClient
+      : null;
   IrvioClient? _logClient;
   StreamSubscription<IrvioStatusEvent>? _eventSubscription;
   StreamSubscription<Object>? _errorSubscription;
@@ -143,7 +170,7 @@ class IrvioAppController extends ChangeNotifier {
   bool get commandPending => _commandPending;
   bool get connectPending => _connectPending;
   bool get disconnectPending => _disconnectPending;
-  bool get bootstrapPending => _bootstrapPending;
+  bool get bootstrapPending => _bootstrapPending || bootstrapDiscoveryActive;
   bool get profileDeletePending => _profileDeletePending;
   bool get profileDeleteAvailable => hello?.supportsV12 == true;
   bool get logsPaused => _logsPaused;
@@ -249,6 +276,7 @@ class IrvioAppController extends ChangeNotifier {
       }
       await client.subscribeEvents();
       daemonAvailable = true;
+      unawaited(_discoverWebsiteBootstrap());
       _attachPrivate(client);
       if (client.hello.supportsTrafficStats) {
         _trafficTimer = Timer.periodic(
@@ -355,6 +383,7 @@ class IrvioAppController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+    if (bootstrapDiscoveryActive) _cancelBootstrapDiscovery();
     _shutdownInProgress = true;
     privateNetwork.attach(null);
     _trafficTimer?.cancel();
@@ -400,8 +429,95 @@ class IrvioAppController extends ChangeNotifier {
     await _requireClient().setContribution(enabled);
   });
 
+  Future<void> _discoverWebsiteBootstrap() async {
+    if (websiteBootstrap == null ||
+        _bootstrapDiscoveryAttempted ||
+        _closed ||
+        _shutdownInProgress ||
+        !bootstrapAvailable ||
+        bootstrapState?.configuredCount != 0 ||
+        connectionIntentActive ||
+        !availableCountriesSupported) {
+      return;
+    }
+    _bootstrapDiscoveryAttempted = true;
+    final epoch = ++_bootstrapDiscoveryEpoch;
+    final client = _client!;
+    bool current() =>
+        !_closed &&
+        !_shutdownInProgress &&
+        epoch == _bootstrapDiscoveryEpoch &&
+        identical(client, _client);
+    bootstrapDiscovery = BootstrapDiscoveryPhase.detecting;
+    notifyListeners();
+    try {
+      final detecting = Stopwatch()..start();
+      late final String code;
+      try {
+        code = await websiteBootstrap!().timeout(const Duration(seconds: 12));
+      } finally {
+        await _holdBootstrapStage(detecting);
+      }
+      if (!current()) return;
+      if (bootstrapState?.configuredCount != 0) {
+        bootstrapDiscovery = BootstrapDiscoveryPhase.none;
+        notifyListeners();
+        return;
+      }
+      bootstrapDiscovery = BootstrapDiscoveryPhase.processing;
+      notifyListeners();
+      final processing = Stopwatch()..start();
+      try {
+        final imported = await client
+            .importBootstrapBundle(code)
+            .timeout(const Duration(seconds: 15));
+        if (!current()) return;
+        bootstrapState = imported;
+        if (imported.configuredCount == 0) {
+          throw const FormatException('Bootstrap not accepted');
+        }
+        final locations = await client
+            .getAvailableCountries(refresh: true)
+            .timeout(const Duration(seconds: 30));
+        if (!current()) return;
+        if (locations.status == IrvioAvailableCountriesStatus.unavailable) {
+          throw const FormatException('Network unavailable');
+        }
+      } finally {
+        await _holdBootstrapStage(processing);
+      }
+      if (!current()) return;
+      bootstrapError = null;
+      bootstrapDiscovery = BootstrapDiscoveryPhase.finished;
+      notifyListeners();
+      await Future<void>.delayed(bootstrapStageDuration);
+      if (!current()) return;
+      bootstrapDiscovery = BootstrapDiscoveryPhase.none;
+      _startCountryRetryWindow();
+      unawaited(refreshAvailableCountries());
+      notifyListeners();
+    } on Object {
+      if (!current()) return;
+      bootstrapDiscovery = BootstrapDiscoveryPhase.manual;
+      bootstrapError = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _holdBootstrapStage(Stopwatch watch) async {
+    final remaining = bootstrapStageDuration - watch.elapsed;
+    if (remaining > Duration.zero) await Future<void>.delayed(remaining);
+  }
+
+  void _cancelBootstrapDiscovery() {
+    _bootstrapDiscoveryEpoch++;
+    bootstrapDiscovery = BootstrapDiscoveryPhase.none;
+  }
+
   Future<void> importBootstrapBundle(String code) async {
+    if (bootstrapDiscoveryActive) return;
     if (_bootstrapPending) return;
+    _cancelBootstrapDiscovery();
     _bootstrapPending = true;
     bootstrapError = null;
     notifyListeners();
@@ -464,12 +580,15 @@ class IrvioAppController extends ChangeNotifier {
       return;
     }
     _profileDeletePending = true;
+    _cancelBootstrapDiscovery();
     privateNetwork.attach(null);
     _commandPending = true;
     apiError = null;
     notifyListeners();
     try {
       await _requireClient().deleteProfile();
+      _bootstrapDiscoveryAttempted = false;
+      if (websiteBootstrap != null) page = IrvioPage.home;
       daemonAvailable = false;
       daemonConnecting = true;
       bootstrapState = null;
@@ -964,6 +1083,10 @@ class IrvioAppController extends ChangeNotifier {
   }
 
   Future<void> _disposeClient() async {
+    if (bootstrapDiscoveryActive) {
+      _cancelBootstrapDiscovery();
+      bootstrapDiscovery = BootstrapDiscoveryPhase.manual;
+    }
     privateNetwork.attach(null);
     _trafficTimer?.cancel();
     if (!_closed) trafficStats.value = null;

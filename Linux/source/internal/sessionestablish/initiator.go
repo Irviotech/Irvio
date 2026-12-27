@@ -14,6 +14,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/Irviodotnet/Irvio/internal/awg"
+	"github.com/Irviodotnet/Irvio/internal/bseprofile"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
@@ -35,6 +37,7 @@ func (f OfferFactoryFunc) BuildOffer(ctx context.Context, ready ReadyContext) (*
 }
 
 type InitiatorOptions struct {
+	BSEReceiveOuterMTU uint32
 	Local              peer.ID
 	PrivateKey         crypto.PrivKey
 	LocalAWGKeyEpoch   uint64
@@ -42,6 +45,7 @@ type InitiatorOptions struct {
 	NetworkGeneration  uint64
 	RuntimeGeneration  uint64
 	AWGProfileHash     [HashSize]byte
+	BSETemplateHash    [HashSize]byte
 	Policy             Policy
 	Now                func() time.Time
 	Random             io.Reader
@@ -64,13 +68,20 @@ type ReadyContext struct {
 }
 
 type EstablishResult struct {
-	Ready  ReadyContext
-	Offer  Verified
-	Answer Verified
-	Body   *irviov1.SessionAnswer
+	BSEHeaderProtection awg.HeaderProtectionKey
+	Ready               ReadyContext
+	Offer               Verified
+	Answer              Verified
+	Body                *irviov1.SessionAnswer
 }
 
 func NewInitiator(options InitiatorOptions) (*Initiator, error) {
+	if options.BSEReceiveOuterMTU > 65535 || options.BSEReceiveOuterMTU != 0 && options.BSETemplateHash == ([HashSize]byte{}) {
+		return nil, ErrInvalid
+	}
+	if options.BSETemplateHash != ([HashSize]byte{}) && options.AWGProfileHash != options.BSETemplateHash {
+		return nil, ErrInvalid
+	}
 	if options.Local == "" || options.PrivateKey == nil || options.LocalAWGKeyEpoch == 0 ||
 		len(options.SignedAnnouncement) == 0 ||
 		options.NetworkGeneration == 0 || options.RuntimeGeneration == 0 ||
@@ -227,6 +238,17 @@ func (i *Initiator) establish(ctx context.Context, carrier Carrier, exit peer.ID
 			ClientSignedAnnouncement: append([]byte(nil), i.options.SignedAnnouncement...),
 		}},
 	}
+	var bseAttempt *bseprofile.Attempt
+	if i.options.BSETemplateHash != ([HashSize]byte{}) {
+		bseAttempt, err = bseprofile.NewAttempt()
+		if err != nil {
+			return EstablishResult{}, err
+		}
+		offerPayload.GetOffer().BseProfile = &irviov1.BSEProfileOffer{
+			ReceiveOuterMtu:    i.options.BSEReceiveOuterMTU,
+			EphemeralPublicKey: bseAttempt.PublicKey(), TemplateHash: append([]byte(nil), i.options.BSETemplateHash[:]...),
+		}
+	}
 	offerWire, err := Seal(i.options.PrivateKey, offerPayload, now, i.options.Policy)
 	if err != nil {
 		return EstablishResult{}, err
@@ -250,11 +272,33 @@ func (i *Initiator) establish(ctx context.Context, carrier Carrier, exit peer.ID
 		return EstablishResult{}, fmt.Errorf("%w: OFFER declined", ErrCapacity)
 	}
 	if answer.Payload.Kind != irviov1.SessionEstablishKind_SESSION_ESTABLISH_KIND_ANSWER ||
-		RequirePredecessor(answer, offer) != nil ||
-		!bytes.Equal(answer.Payload.GetAnswer().AwgProfileHash, i.options.AWGProfileHash[:]) {
+		RequirePredecessor(answer, offer) != nil {
 		return EstablishResult{}, ErrChain
 	}
-	return EstablishResult{Ready: readyContext, Offer: offer, Answer: answer, Body: answer.Payload.GetAnswer()}, nil
+	result := EstablishResult{Ready: readyContext, Offer: offer, Answer: answer, Body: answer.Payload.GetAnswer()}
+	if bseAttempt == nil {
+		if result.Body.BseProfile != nil || !bytes.Equal(result.Body.AwgProfileHash, i.options.AWGProfileHash[:]) {
+			return EstablishResult{}, ErrChain
+		}
+	} else {
+		if result.Body.BseProfile == nil || !bytes.Equal(result.Body.BseProfile.TemplateHash, i.options.BSETemplateHash[:]) {
+			return EstablishResult{}, ErrChain
+		}
+		binding, err := sessionBSEBinding(offer, verifiedDescriptor, result.Body.ProvisionalGrant, result.Body.AwgProfileHash, i.options.Now())
+		if err != nil {
+			return EstablishResult{}, err
+		}
+		plain, err := bseAttempt.Open(binding, result.Body.BseProfile.EncryptedHp)
+		if err != nil {
+			return EstablishResult{}, ErrInvalid
+		}
+		defer clear(plain)
+		if !nonzeroBSEWord(plain) {
+			return EstablishResult{}, ErrInvalid
+		}
+		copy(result.BSEHeaderProtection[:], plain)
+	}
+	return result, nil
 }
 
 func descriptorRefreshAccepted(locator, current DescriptorBinding) bool {

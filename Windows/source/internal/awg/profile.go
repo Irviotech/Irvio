@@ -19,7 +19,12 @@ func ObfuscationProfileHash(config ObfuscationConfig) ([sha256.Size]byte, error)
 		return [sha256.Size]byte{}, err
 	}
 	hash := sha256.New()
-	_, _ = hash.Write([]byte(obfuscationProfileDomain))
+	if config.HeaderProtection.isZero() {
+		_, _ = hash.Write([]byte(obfuscationProfileDomain))
+	} else {
+		_, _ = hash.Write([]byte("irvio/awg-profile/hp/v1\x00"))
+		_, _ = hash.Write(config.HeaderProtection[:])
+	}
 	var word [4]byte
 	for _, value := range []uint32{
 		config.JunkPacketCount, config.JunkMin, config.JunkMax,

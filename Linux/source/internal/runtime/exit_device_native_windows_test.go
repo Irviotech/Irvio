@@ -44,6 +44,18 @@ func TestNativeWindowsExitDeviceOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		control := c.TUNAddresses[0].Addr()
+		if err := d.setHostAccess(context.Background(), []netip.Addr{control.Next()}); err != nil {
+			t.Fatal("grant individual host services", err)
+		}
+		if len(d.hostServices) != 3 {
+			t.Fatal("expected three exact host service rules")
+		}
+		if err := d.setHostAccess(context.Background(), nil); err != nil {
+			t.Fatal("revoke individual host services", err)
+		}
+		if len(d.hostServices) != 0 {
+			t.Fatal("host service rules survived revoke")
+		}
 		endpoint := netip.AddrPortFrom(control, c.SessionControlPort)
 		listener, err := sessioncontrol.ListenTunnel(context.Background(), "tcp", endpoint.String(), d.tun.Name())
 		if err != nil {

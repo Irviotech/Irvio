@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -212,6 +213,8 @@ func VerifySignedAnnouncementRecord(data []byte, providerID peer.ID, now time.Ti
 	}, nil
 }
 
+var ErrAnnouncementExpired = errors.New("announcement expired")
+
 // ValidateAnnouncement validates authenticated announcement contents.
 func ValidateAnnouncement(announcement *irviov1.NodeAnnouncement, expectedNodeID peer.ID, now time.Time) error {
 	if announcement == nil {
@@ -343,7 +346,7 @@ func ValidateAnnouncement(announcement *irviov1.NodeAnnouncement, expectedNodeID
 		return fmt.Errorf("announcement creation is too far in the future")
 	}
 	if !expiresAt.After(now) {
-		return fmt.Errorf("announcement expired at %s", expiresAt.UTC())
+		return fmt.Errorf("%w at %s", ErrAnnouncementExpired, expiresAt.UTC())
 	}
 	return nil
 }

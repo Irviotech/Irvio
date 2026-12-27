@@ -24,6 +24,7 @@ type record struct {
 	Active            bool
 	Original          Snapshot
 	Previous, Desired [2]string
+	Upstreams         [2]string
 }
 
 type journal interface {
@@ -77,8 +78,25 @@ func newManager(id windows.GUID, b backend, j journal) (*Manager, error) {
 }
 
 func validateRecord(r record) error {
-	if r.Version != 1 {
+	if r.Version != 1 && r.Version != 2 {
 		return fmt.Errorf("unsupported DNS recovery version")
+	}
+	if r.Version == 1 && r.Upstreams != ([2]string{}) {
+		return fmt.Errorf("legacy DNS journal contains split upstreams")
+	}
+	if r.Version == 2 {
+		v4, err := netip.ParseAddr(r.Desired[0])
+		if err != nil || !v4.Is4() || !v4.IsLoopback() || r.Desired[1] != "::1" || r.Upstreams == ([2]string{}) {
+			return fmt.Errorf("invalid split DNS journal")
+		}
+		upstreams, err := decodeUpstreams(r.Upstreams)
+		if err != nil {
+			return err
+		}
+		canonical, err := desiredServers(upstreams)
+		if err != nil || canonical != r.Upstreams {
+			return fmt.Errorf("invalid split DNS upstreams")
+		}
 	}
 	if !r.Active {
 		if r != (record{Version: 1}) {
@@ -141,6 +159,61 @@ func (m *Manager) Apply(ctx context.Context, servers []netip.Addr) error {
 	if err != nil {
 		return err
 	}
+	return m.applyDesired(ctx, desired, [2]string{})
+}
+
+// ApplyLocalResolver requires both loopback families; ordinary tunnel DNS validation stays unchanged.
+func (m *Manager) ApplyLocalResolver(ctx context.Context, ipv4, ipv6 netip.Addr) error {
+	if ctx == nil || !ipv4.Is4() || !ipv4.IsLoopback() || ipv6 != netip.IPv6Loopback() {
+		return fmt.Errorf("split DNS requires IPv4 and IPv6 loopback listeners")
+	}
+	return m.applyDesired(ctx, [2]string{ipv4.String(), ipv6.String()}, [2]string{})
+}
+
+// ApplyLocalResolverWithUpstreams durably captures DHCP/static resolvers before changing system DNS.
+func (m *Manager) ApplyLocalResolverWithUpstreams(ctx context.Context, ipv4, ipv6 netip.Addr, upstreams []netip.Addr) error {
+	if ctx == nil || !ipv4.Is4() || !ipv4.IsLoopback() || ipv6 != netip.IPv6Loopback() {
+		return fmt.Errorf("invalid split DNS listeners")
+	}
+	values, err := desiredServers(upstreams)
+	if err != nil {
+		return err
+	}
+	return m.applyDesired(ctx, [2]string{ipv4.String(), ipv6.String()}, values)
+}
+
+func decodeUpstreams(values [2]string) ([]netip.Addr, error) {
+	var addresses []netip.Addr
+	for family, value := range values {
+		if value == "" {
+			continue
+		}
+		for _, text := range strings.Split(value, ",") {
+			a, err := netip.ParseAddr(text)
+			if err != nil || a.Is6() != (family == 1) {
+				return nil, fmt.Errorf("invalid saved DNS upstream")
+			}
+			addresses = append(addresses, a)
+		}
+	}
+	return addresses, nil
+}
+
+// RecoveredUpstreams never reads the now-overridden interface server list as an upstream.
+func (m *Manager) RecoveredUpstreams() ([]netip.Addr, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, false, fmt.Errorf("DNS manager closed")
+	}
+	if !m.state.Active || m.state.Version != 2 {
+		return nil, false, nil
+	}
+	addresses, err := decodeUpstreams(m.state.Upstreams)
+	return addresses, true, err
+}
+
+func (m *Manager) applyDesired(ctx context.Context, desired, upstreams [2]string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -167,6 +240,9 @@ func (m *Manager) Apply(ctx context.Context, servers []netip.Addr) error {
 		original = m.state.Original
 	}
 	next := record{Version: 1, Active: true, Original: original, Previous: serverLists(current), Desired: desired}
+	if upstreams != ([2]string{}) {
+		next.Version, next.Upstreams = 2, upstreams
+	}
 	if err := m.journal.Write(next); err != nil {
 		return err
 	}

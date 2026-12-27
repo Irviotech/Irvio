@@ -8,7 +8,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        v3.21.12
-// source: proto/irvio/local/v1/control.proto
+// source: irvio/local/v1/control.proto
 
 package localv1
 
@@ -49,6 +49,10 @@ const (
 	Method_METHOD_GET_TRAFFIC_STATS         Method = 16
 	Method_METHOD_GET_PRIVATE_STATE         Method = 17
 	Method_METHOD_PRIVATE_COMMAND           Method = 18
+	Method_METHOD_GET_SPLIT_TUNNEL          Method = 19
+	Method_METHOD_SET_SPLIT_TUNNEL          Method = 20
+	Method_METHOD_GET_GEOIP_UPDATE          Method = 21
+	Method_METHOD_UPDATE_GEOIP              Method = 22
 )
 
 // Enum value maps for Method.
@@ -73,6 +77,10 @@ var (
 		16: "METHOD_GET_TRAFFIC_STATS",
 		17: "METHOD_GET_PRIVATE_STATE",
 		18: "METHOD_PRIVATE_COMMAND",
+		19: "METHOD_GET_SPLIT_TUNNEL",
+		20: "METHOD_SET_SPLIT_TUNNEL",
+		21: "METHOD_GET_GEOIP_UPDATE",
+		22: "METHOD_UPDATE_GEOIP",
 	}
 	Method_value = map[string]int32{
 		"METHOD_UNSPECIFIED":               0,
@@ -94,6 +102,10 @@ var (
 		"METHOD_GET_TRAFFIC_STATS":         16,
 		"METHOD_GET_PRIVATE_STATE":         17,
 		"METHOD_PRIVATE_COMMAND":           18,
+		"METHOD_GET_SPLIT_TUNNEL":          19,
+		"METHOD_SET_SPLIT_TUNNEL":          20,
+		"METHOD_GET_GEOIP_UPDATE":          21,
+		"METHOD_UPDATE_GEOIP":              22,
 	}
 )
 
@@ -108,11 +120,11 @@ func (x Method) String() string {
 }
 
 func (Method) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[0].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[0].Descriptor()
 }
 
 func (Method) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[0]
+	return &file_irvio_local_v1_control_proto_enumTypes[0]
 }
 
 func (x Method) Number() protoreflect.EnumNumber {
@@ -121,7 +133,7 @@ func (x Method) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Method.Descriptor instead.
 func (Method) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{0}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{0}
 }
 
 type ResultCode int32
@@ -175,11 +187,11 @@ func (x ResultCode) String() string {
 }
 
 func (ResultCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[1].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[1].Descriptor()
 }
 
 func (ResultCode) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[1]
+	return &file_irvio_local_v1_control_proto_enumTypes[1]
 }
 
 func (x ResultCode) Number() protoreflect.EnumNumber {
@@ -188,7 +200,7 @@ func (x ResultCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ResultCode.Descriptor instead.
 func (ResultCode) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{1}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{1}
 }
 
 type ConnectionState int32
@@ -245,11 +257,11 @@ func (x ConnectionState) String() string {
 }
 
 func (ConnectionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[2].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[2].Descriptor()
 }
 
 func (ConnectionState) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[2]
+	return &file_irvio_local_v1_control_proto_enumTypes[2]
 }
 
 func (x ConnectionState) Number() protoreflect.EnumNumber {
@@ -258,7 +270,7 @@ func (x ConnectionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConnectionState.Descriptor instead.
 func (ConnectionState) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{2}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{2}
 }
 
 type LogSeverity int32
@@ -297,11 +309,11 @@ func (x LogSeverity) String() string {
 }
 
 func (LogSeverity) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[3].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[3].Descriptor()
 }
 
 func (LogSeverity) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[3]
+	return &file_irvio_local_v1_control_proto_enumTypes[3]
 }
 
 func (x LogSeverity) Number() protoreflect.EnumNumber {
@@ -310,7 +322,7 @@ func (x LogSeverity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogSeverity.Descriptor instead.
 func (LogSeverity) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{3}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{3}
 }
 
 type BootstrapPhase int32
@@ -355,11 +367,11 @@ func (x BootstrapPhase) String() string {
 }
 
 func (BootstrapPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[4].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[4].Descriptor()
 }
 
 func (BootstrapPhase) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[4]
+	return &file_irvio_local_v1_control_proto_enumTypes[4]
 }
 
 func (x BootstrapPhase) Number() protoreflect.EnumNumber {
@@ -368,7 +380,7 @@ func (x BootstrapPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BootstrapPhase.Descriptor instead.
 func (BootstrapPhase) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{4}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{4}
 }
 
 type AvailableCountriesStatus int32
@@ -410,11 +422,11 @@ func (x AvailableCountriesStatus) String() string {
 }
 
 func (AvailableCountriesStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[5].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[5].Descriptor()
 }
 
 func (AvailableCountriesStatus) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[5]
+	return &file_irvio_local_v1_control_proto_enumTypes[5]
 }
 
 func (x AvailableCountriesStatus) Number() protoreflect.EnumNumber {
@@ -423,7 +435,7 @@ func (x AvailableCountriesStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AvailableCountriesStatus.Descriptor instead.
 func (AvailableCountriesStatus) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{5}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{5}
 }
 
 type PrivateAction int32
@@ -440,6 +452,7 @@ const (
 	PrivateAction_PRIVATE_ACTION_CANCEL_ENROLLMENT      PrivateAction = 8
 	PrivateAction_PRIVATE_ACTION_CONNECT                PrivateAction = 9
 	PrivateAction_PRIVATE_ACTION_SET_PERSISTENT_HOSTING PrivateAction = 10
+	PrivateAction_PRIVATE_ACTION_SET_HOST_ACCESS        PrivateAction = 11
 )
 
 // Enum value maps for PrivateAction.
@@ -456,6 +469,7 @@ var (
 		8:  "PRIVATE_ACTION_CANCEL_ENROLLMENT",
 		9:  "PRIVATE_ACTION_CONNECT",
 		10: "PRIVATE_ACTION_SET_PERSISTENT_HOSTING",
+		11: "PRIVATE_ACTION_SET_HOST_ACCESS",
 	}
 	PrivateAction_value = map[string]int32{
 		"PRIVATE_ACTION_UNSPECIFIED":            0,
@@ -469,6 +483,7 @@ var (
 		"PRIVATE_ACTION_CANCEL_ENROLLMENT":      8,
 		"PRIVATE_ACTION_CONNECT":                9,
 		"PRIVATE_ACTION_SET_PERSISTENT_HOSTING": 10,
+		"PRIVATE_ACTION_SET_HOST_ACCESS":        11,
 	}
 )
 
@@ -483,11 +498,11 @@ func (x PrivateAction) String() string {
 }
 
 func (PrivateAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_irvio_local_v1_control_proto_enumTypes[6].Descriptor()
+	return file_irvio_local_v1_control_proto_enumTypes[6].Descriptor()
 }
 
 func (PrivateAction) Type() protoreflect.EnumType {
-	return &file_proto_irvio_local_v1_control_proto_enumTypes[6]
+	return &file_irvio_local_v1_control_proto_enumTypes[6]
 }
 
 func (x PrivateAction) Number() protoreflect.EnumNumber {
@@ -496,7 +511,7 @@ func (x PrivateAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PrivateAction.Descriptor instead.
 func (PrivateAction) EnumDescriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{6}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{6}
 }
 
 type Envelope struct {
@@ -516,7 +531,7 @@ type Envelope struct {
 
 func (x *Envelope) Reset() {
 	*x = Envelope{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[0]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -528,7 +543,7 @@ func (x *Envelope) String() string {
 func (*Envelope) ProtoMessage() {}
 
 func (x *Envelope) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[0]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -541,7 +556,7 @@ func (x *Envelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Envelope.ProtoReflect.Descriptor instead.
 func (*Envelope) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{0}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Envelope) GetApiMajor() uint32 {
@@ -634,13 +649,14 @@ type Request struct {
 	GetAvailableCountries   *GetAvailableCountriesRequest   `protobuf:"bytes,15,opt,name=get_available_countries,json=getAvailableCountries,proto3" json:"get_available_countries,omitempty"`
 	PrivateCommand          *PrivateCommand                 `protobuf:"bytes,16,opt,name=private_command,json=privateCommand,proto3" json:"private_command,omitempty"`
 	GetPrivateState         *GetPrivateStateRequest         `protobuf:"bytes,17,opt,name=get_private_state,json=getPrivateState,proto3" json:"get_private_state,omitempty"`
+	SplitTunnelPolicy       *SplitTunnelPolicy              `protobuf:"bytes,18,opt,name=split_tunnel_policy,json=splitTunnelPolicy,proto3" json:"split_tunnel_policy,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
 
 func (x *Request) Reset() {
 	*x = Request{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[1]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -652,7 +668,7 @@ func (x *Request) String() string {
 func (*Request) ProtoMessage() {}
 
 func (x *Request) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[1]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -665,7 +681,7 @@ func (x *Request) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Request.ProtoReflect.Descriptor instead.
 func (*Request) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{1}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Request) GetMethod() Method {
@@ -745,6 +761,13 @@ func (x *Request) GetGetPrivateState() *GetPrivateStateRequest {
 	return nil
 }
 
+func (x *Request) GetSplitTunnelPolicy() *SplitTunnelPolicy {
+	if x != nil {
+		return x.SplitTunnelPolicy
+	}
+	return nil
+}
+
 type Hello struct {
 	state                   protoimpl.MessageState `protogen:"open.v1"`
 	ServerApiMajor          uint32                 `protobuf:"varint,1,opt,name=server_api_major,json=serverApiMajor,proto3" json:"server_api_major,omitempty"`
@@ -753,13 +776,15 @@ type Hello struct {
 	ProductVersion          string                 `protobuf:"bytes,4,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
 	CoreVersion             string                 `protobuf:"bytes,5,opt,name=core_version,json=coreVersion,proto3" json:"core_version,omitempty"`
 	PrivateNetworkSupported bool                   `protobuf:"varint,6,opt,name=private_network_supported,json=privateNetworkSupported,proto3" json:"private_network_supported,omitempty"`
+	SplitTunnelSupported    bool                   `protobuf:"varint,7,opt,name=split_tunnel_supported,json=splitTunnelSupported,proto3" json:"split_tunnel_supported,omitempty"`
+	GeoipUpdateSupported    bool                   `protobuf:"varint,8,opt,name=geoip_update_supported,json=geoipUpdateSupported,proto3" json:"geoip_update_supported,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
 
 func (x *Hello) Reset() {
 	*x = Hello{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[2]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +796,7 @@ func (x *Hello) String() string {
 func (*Hello) ProtoMessage() {}
 
 func (x *Hello) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[2]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +809,7 @@ func (x *Hello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hello.ProtoReflect.Descriptor instead.
 func (*Hello) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{2}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Hello) GetServerApiMajor() uint32 {
@@ -829,6 +854,20 @@ func (x *Hello) GetPrivateNetworkSupported() bool {
 	return false
 }
 
+func (x *Hello) GetSplitTunnelSupported() bool {
+	if x != nil {
+		return x.SplitTunnelSupported
+	}
+	return false
+}
+
+func (x *Hello) GetGeoipUpdateSupported() bool {
+	if x != nil {
+		return x.GeoipUpdateSupported
+	}
+	return false
+}
+
 type Response struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Code        ResultCode             `protobuf:"varint,1,opt,name=code,proto3,enum=hydra.local.v1.ResultCode" json:"code,omitempty"`
@@ -846,6 +885,8 @@ type Response struct {
 	//	*Response_TrafficStats
 	//	*Response_PrivateState
 	//	*Response_PrivateResult
+	//	*Response_SplitTunnelState
+	//	*Response_GeoipUpdateState
 	Payload       isResponse_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -853,7 +894,7 @@ type Response struct {
 
 func (x *Response) Reset() {
 	*x = Response{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[3]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -865,7 +906,7 @@ func (x *Response) String() string {
 func (*Response) ProtoMessage() {}
 
 func (x *Response) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[3]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -878,7 +919,7 @@ func (x *Response) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Response.ProtoReflect.Descriptor instead.
 func (*Response) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{3}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Response) GetCode() ResultCode {
@@ -999,6 +1040,24 @@ func (x *Response) GetPrivateResult() *PrivateCommandResult {
 	return nil
 }
 
+func (x *Response) GetSplitTunnelState() *SplitTunnelState {
+	if x != nil {
+		if x, ok := x.Payload.(*Response_SplitTunnelState); ok {
+			return x.SplitTunnelState
+		}
+	}
+	return nil
+}
+
+func (x *Response) GetGeoipUpdateState() *GeoIPUpdateState {
+	if x != nil {
+		if x, ok := x.Payload.(*Response_GeoipUpdateState); ok {
+			return x.GeoipUpdateState
+		}
+	}
+	return nil
+}
+
 type isResponse_Payload interface {
 	isResponse_Payload()
 }
@@ -1043,6 +1102,14 @@ type Response_PrivateResult struct {
 	PrivateResult *PrivateCommandResult `protobuf:"bytes,19,opt,name=private_result,json=privateResult,proto3,oneof"`
 }
 
+type Response_SplitTunnelState struct {
+	SplitTunnelState *SplitTunnelState `protobuf:"bytes,20,opt,name=split_tunnel_state,json=splitTunnelState,proto3,oneof"`
+}
+
+type Response_GeoipUpdateState struct {
+	GeoipUpdateState *GeoIPUpdateState `protobuf:"bytes,21,opt,name=geoip_update_state,json=geoipUpdateState,proto3,oneof"`
+}
+
 func (*Response_Hello) isResponse_Payload() {}
 
 func (*Response_Status) isResponse_Payload() {}
@@ -1063,6 +1130,182 @@ func (*Response_PrivateState) isResponse_Payload() {}
 
 func (*Response_PrivateResult) isResponse_Payload() {}
 
+func (*Response_SplitTunnelState) isResponse_Payload() {}
+
+func (*Response_GeoipUpdateState) isResponse_Payload() {}
+
+type GeoIPUpdateState struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Running       bool                   `protobuf:"varint,1,opt,name=running,proto3" json:"running,omitempty"`
+	Completed     bool                   `protobuf:"varint,2,opt,name=completed,proto3" json:"completed,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeoIPUpdateState) Reset() {
+	*x = GeoIPUpdateState{}
+	mi := &file_irvio_local_v1_control_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeoIPUpdateState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeoIPUpdateState) ProtoMessage() {}
+
+func (x *GeoIPUpdateState) ProtoReflect() protoreflect.Message {
+	mi := &file_irvio_local_v1_control_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeoIPUpdateState.ProtoReflect.Descriptor instead.
+func (*GeoIPUpdateState) Descriptor() ([]byte, []int) {
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GeoIPUpdateState) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
+}
+
+func (x *GeoIPUpdateState) GetCompleted() bool {
+	if x != nil {
+		return x.Completed
+	}
+	return false
+}
+
+func (x *GeoIPUpdateState) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type SplitTunnelPolicy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Domains       []string               `protobuf:"bytes,2,rep,name=domains,proto3" json:"domains,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SplitTunnelPolicy) Reset() {
+	*x = SplitTunnelPolicy{}
+	mi := &file_irvio_local_v1_control_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SplitTunnelPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SplitTunnelPolicy) ProtoMessage() {}
+
+func (x *SplitTunnelPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_irvio_local_v1_control_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SplitTunnelPolicy.ProtoReflect.Descriptor instead.
+func (*SplitTunnelPolicy) Descriptor() ([]byte, []int) {
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SplitTunnelPolicy) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SplitTunnelPolicy) GetDomains() []string {
+	if x != nil {
+		return x.Domains
+	}
+	return nil
+}
+
+type SplitTunnelState struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Saved                 *SplitTunnelPolicy     `protobuf:"bytes,1,opt,name=saved,proto3" json:"saved,omitempty"`
+	ActiveEnabled         bool                   `protobuf:"varint,2,opt,name=active_enabled,json=activeEnabled,proto3" json:"active_enabled,omitempty"`
+	PendingNextConnection bool                   `protobuf:"varint,3,opt,name=pending_next_connection,json=pendingNextConnection,proto3" json:"pending_next_connection,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *SplitTunnelState) Reset() {
+	*x = SplitTunnelState{}
+	mi := &file_irvio_local_v1_control_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SplitTunnelState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SplitTunnelState) ProtoMessage() {}
+
+func (x *SplitTunnelState) ProtoReflect() protoreflect.Message {
+	mi := &file_irvio_local_v1_control_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SplitTunnelState.ProtoReflect.Descriptor instead.
+func (*SplitTunnelState) Descriptor() ([]byte, []int) {
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SplitTunnelState) GetSaved() *SplitTunnelPolicy {
+	if x != nil {
+		return x.Saved
+	}
+	return nil
+}
+
+func (x *SplitTunnelState) GetActiveEnabled() bool {
+	if x != nil {
+		return x.ActiveEnabled
+	}
+	return false
+}
+
+func (x *SplitTunnelState) GetPendingNextConnection() bool {
+	if x != nil {
+		return x.PendingNextConnection
+	}
+	return false
+}
+
 type PrivateCommand struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Action          PrivateAction          `protobuf:"varint,1,opt,name=action,proto3,enum=hydra.local.v1.PrivateAction" json:"action,omitempty"`
@@ -1073,13 +1316,14 @@ type PrivateCommand struct {
 	LifetimeSeconds uint32                 `protobuf:"varint,6,opt,name=lifetime_seconds,json=lifetimeSeconds,proto3" json:"lifetime_seconds,omitempty"`
 	Hosting         bool                   `protobuf:"varint,7,opt,name=hosting,proto3" json:"hosting,omitempty"`
 	AutoApprove     bool                   `protobuf:"varint,8,opt,name=auto_approve,json=autoApprove,proto3" json:"auto_approve,omitempty"`
+	AllowHostAccess bool                   `protobuf:"varint,9,opt,name=allow_host_access,json=allowHostAccess,proto3" json:"allow_host_access,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PrivateCommand) Reset() {
 	*x = PrivateCommand{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[4]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +1335,7 @@ func (x *PrivateCommand) String() string {
 func (*PrivateCommand) ProtoMessage() {}
 
 func (x *PrivateCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[4]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +1348,7 @@ func (x *PrivateCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateCommand.ProtoReflect.Descriptor instead.
 func (*PrivateCommand) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{4}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PrivateCommand) GetAction() PrivateAction {
@@ -1163,6 +1407,13 @@ func (x *PrivateCommand) GetAutoApprove() bool {
 	return false
 }
 
+func (x *PrivateCommand) GetAllowHostAccess() bool {
+	if x != nil {
+		return x.AllowHostAccess
+	}
+	return false
+}
+
 type PrivateTarget struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PeerId        string                 `protobuf:"bytes,1,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"`
@@ -1173,7 +1424,7 @@ type PrivateTarget struct {
 
 func (x *PrivateTarget) Reset() {
 	*x = PrivateTarget{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[5]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1185,7 +1436,7 @@ func (x *PrivateTarget) String() string {
 func (*PrivateTarget) ProtoMessage() {}
 
 func (x *PrivateTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[5]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1198,7 +1449,7 @@ func (x *PrivateTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateTarget.ProtoReflect.Descriptor instead.
 func (*PrivateTarget) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{5}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PrivateTarget) GetPeerId() string {
@@ -1216,18 +1467,19 @@ func (x *PrivateTarget) GetName() string {
 }
 
 type PrivateMember struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PeerId        string                 `protobuf:"bytes,1,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Allowed       bool                   `protobuf:"varint,3,opt,name=allowed,proto3" json:"allowed,omitempty"`
-	Connected     *bool                  `protobuf:"varint,4,opt,name=connected,proto3,oneof" json:"connected,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	PeerId          string                 `protobuf:"bytes,1,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"`
+	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Allowed         bool                   `protobuf:"varint,3,opt,name=allowed,proto3" json:"allowed,omitempty"`
+	Connected       *bool                  `protobuf:"varint,4,opt,name=connected,proto3,oneof" json:"connected,omitempty"`
+	AllowHostAccess bool                   `protobuf:"varint,5,opt,name=allow_host_access,json=allowHostAccess,proto3" json:"allow_host_access,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PrivateMember) Reset() {
 	*x = PrivateMember{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[6]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1239,7 +1491,7 @@ func (x *PrivateMember) String() string {
 func (*PrivateMember) ProtoMessage() {}
 
 func (x *PrivateMember) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[6]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1252,7 +1504,7 @@ func (x *PrivateMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateMember.ProtoReflect.Descriptor instead.
 func (*PrivateMember) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{6}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PrivateMember) GetPeerId() string {
@@ -1283,6 +1535,13 @@ func (x *PrivateMember) GetConnected() bool {
 	return false
 }
 
+func (x *PrivateMember) GetAllowHostAccess() bool {
+	if x != nil {
+		return x.AllowHostAccess
+	}
+	return false
+}
+
 type PrivateInvitation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	InvitationId  string                 `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId,proto3" json:"invitation_id,omitempty"`
@@ -1295,7 +1554,7 @@ type PrivateInvitation struct {
 
 func (x *PrivateInvitation) Reset() {
 	*x = PrivateInvitation{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[7]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1566,7 @@ func (x *PrivateInvitation) String() string {
 func (*PrivateInvitation) ProtoMessage() {}
 
 func (x *PrivateInvitation) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[7]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1579,7 @@ func (x *PrivateInvitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateInvitation.ProtoReflect.Descriptor instead.
 func (*PrivateInvitation) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{7}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PrivateInvitation) GetInvitationId() string {
@@ -1363,7 +1622,7 @@ type PrivateEnrollment struct {
 
 func (x *PrivateEnrollment) Reset() {
 	*x = PrivateEnrollment{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[8]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1375,7 +1634,7 @@ func (x *PrivateEnrollment) String() string {
 func (*PrivateEnrollment) ProtoMessage() {}
 
 func (x *PrivateEnrollment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[8]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1388,7 +1647,7 @@ func (x *PrivateEnrollment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateEnrollment.ProtoReflect.Descriptor instead.
 func (*PrivateEnrollment) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{8}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PrivateEnrollment) GetHostPeerId() string {
@@ -1434,13 +1693,14 @@ type PrivateState struct {
 	InvitationCount   uint32                 `protobuf:"varint,11,opt,name=invitation_count,json=invitationCount,proto3" json:"invitation_count,omitempty"`
 	EnrollmentCount   uint32                 `protobuf:"varint,12,opt,name=enrollment_count,json=enrollmentCount,proto3" json:"enrollment_count,omitempty"`
 	PersistentHosting bool                   `protobuf:"varint,13,opt,name=persistent_hosting,json=persistentHosting,proto3" json:"persistent_hosting,omitempty"`
+	HostAccessAddress string                 `protobuf:"bytes,14,opt,name=host_access_address,json=hostAccessAddress,proto3" json:"host_access_address,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PrivateState) Reset() {
 	*x = PrivateState{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[9]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1452,7 +1712,7 @@ func (x *PrivateState) String() string {
 func (*PrivateState) ProtoMessage() {}
 
 func (x *PrivateState) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[9]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1465,7 +1725,7 @@ func (x *PrivateState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateState.ProtoReflect.Descriptor instead.
 func (*PrivateState) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{9}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PrivateState) GetLocalPeerId() string {
@@ -1559,6 +1819,13 @@ func (x *PrivateState) GetPersistentHosting() bool {
 	return false
 }
 
+func (x *PrivateState) GetHostAccessAddress() string {
+	if x != nil {
+		return x.HostAccessAddress
+	}
+	return ""
+}
+
 type GetPrivateStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Offset        uint32                 `protobuf:"varint,1,opt,name=offset,proto3" json:"offset,omitempty"`
@@ -1569,7 +1836,7 @@ type GetPrivateStateRequest struct {
 
 func (x *GetPrivateStateRequest) Reset() {
 	*x = GetPrivateStateRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[10]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +1848,7 @@ func (x *GetPrivateStateRequest) String() string {
 func (*GetPrivateStateRequest) ProtoMessage() {}
 
 func (x *GetPrivateStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[10]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +1861,7 @@ func (x *GetPrivateStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPrivateStateRequest.ProtoReflect.Descriptor instead.
 func (*GetPrivateStateRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{10}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetPrivateStateRequest) GetOffset() uint32 {
@@ -1622,7 +1889,7 @@ type PrivateCommandResult struct {
 
 func (x *PrivateCommandResult) Reset() {
 	*x = PrivateCommandResult{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[11]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1901,7 @@ func (x *PrivateCommandResult) String() string {
 func (*PrivateCommandResult) ProtoMessage() {}
 
 func (x *PrivateCommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[11]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1914,7 @@ func (x *PrivateCommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateCommandResult.ProtoReflect.Descriptor instead.
 func (*PrivateCommandResult) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{11}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PrivateCommandResult) GetInvitationLink() string {
@@ -1688,7 +1955,7 @@ type TrafficStats struct {
 
 func (x *TrafficStats) Reset() {
 	*x = TrafficStats{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[12]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1700,7 +1967,7 @@ func (x *TrafficStats) String() string {
 func (*TrafficStats) ProtoMessage() {}
 
 func (x *TrafficStats) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[12]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1713,7 +1980,7 @@ func (x *TrafficStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficStats.ProtoReflect.Descriptor instead.
 func (*TrafficStats) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{12}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TrafficStats) GetSessionId() uint64 {
@@ -1787,7 +2054,7 @@ type Status struct {
 
 func (x *Status) Reset() {
 	*x = Status{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[13]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +2066,7 @@ func (x *Status) String() string {
 func (*Status) ProtoMessage() {}
 
 func (x *Status) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[13]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +2079,7 @@ func (x *Status) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Status.ProtoReflect.Descriptor instead.
 func (*Status) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{13}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Status) GetState() ConnectionState {
@@ -1875,7 +2142,7 @@ type ConnectionInfo struct {
 
 func (x *ConnectionInfo) Reset() {
 	*x = ConnectionInfo{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[14]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2154,7 @@ func (x *ConnectionInfo) String() string {
 func (*ConnectionInfo) ProtoMessage() {}
 
 func (x *ConnectionInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[14]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2167,7 @@ func (x *ConnectionInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionInfo.ProtoReflect.Descriptor instead.
 func (*ConnectionInfo) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{14}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ConnectionInfo) GetExitCountryCode() string {
@@ -1934,7 +2201,7 @@ type UserVisibleError struct {
 
 func (x *UserVisibleError) Reset() {
 	*x = UserVisibleError{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[15]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +2213,7 @@ func (x *UserVisibleError) String() string {
 func (*UserVisibleError) ProtoMessage() {}
 
 func (x *UserVisibleError) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[15]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +2226,7 @@ func (x *UserVisibleError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserVisibleError.ProtoReflect.Descriptor instead.
 func (*UserVisibleError) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{15}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UserVisibleError) GetCode() ResultCode {
@@ -1986,7 +2253,7 @@ type Contribution struct {
 
 func (x *Contribution) Reset() {
 	*x = Contribution{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[16]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1998,7 +2265,7 @@ func (x *Contribution) String() string {
 func (*Contribution) ProtoMessage() {}
 
 func (x *Contribution) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[16]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2011,7 +2278,7 @@ func (x *Contribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Contribution.ProtoReflect.Descriptor instead.
 func (*Contribution) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{16}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Contribution) GetEnabled() bool {
@@ -2037,7 +2304,7 @@ type GetRecentLogsRequest struct {
 
 func (x *GetRecentLogsRequest) Reset() {
 	*x = GetRecentLogsRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[17]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2049,7 +2316,7 @@ func (x *GetRecentLogsRequest) String() string {
 func (*GetRecentLogsRequest) ProtoMessage() {}
 
 func (x *GetRecentLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[17]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2062,7 +2329,7 @@ func (x *GetRecentLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRecentLogsRequest.ProtoReflect.Descriptor instead.
 func (*GetRecentLogsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{17}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetRecentLogsRequest) GetLimit() uint32 {
@@ -2082,7 +2349,7 @@ type SubscribeLogsRequest struct {
 
 func (x *SubscribeLogsRequest) Reset() {
 	*x = SubscribeLogsRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[18]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2094,7 +2361,7 @@ func (x *SubscribeLogsRequest) String() string {
 func (*SubscribeLogsRequest) ProtoMessage() {}
 
 func (x *SubscribeLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[18]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2107,7 +2374,7 @@ func (x *SubscribeLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeLogsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeLogsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{18}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SubscribeLogsRequest) GetDaemonIncarnation() []byte {
@@ -2137,7 +2404,7 @@ type LogRecord struct {
 
 func (x *LogRecord) Reset() {
 	*x = LogRecord{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[19]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2149,7 +2416,7 @@ func (x *LogRecord) String() string {
 func (*LogRecord) ProtoMessage() {}
 
 func (x *LogRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[19]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2162,7 +2429,7 @@ func (x *LogRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRecord.ProtoReflect.Descriptor instead.
 func (*LogRecord) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{19}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LogRecord) GetSequence() uint64 {
@@ -2212,7 +2479,7 @@ type LogTail struct {
 
 func (x *LogTail) Reset() {
 	*x = LogTail{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[20]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2224,7 +2491,7 @@ func (x *LogTail) String() string {
 func (*LogTail) ProtoMessage() {}
 
 func (x *LogTail) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[20]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2237,7 +2504,7 @@ func (x *LogTail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogTail.ProtoReflect.Descriptor instead.
 func (*LogTail) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{20}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *LogTail) GetRecords() []*LogRecord {
@@ -2278,7 +2545,7 @@ type BootstrapEndpoint struct {
 
 func (x *BootstrapEndpoint) Reset() {
 	*x = BootstrapEndpoint{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[21]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +2557,7 @@ func (x *BootstrapEndpoint) String() string {
 func (*BootstrapEndpoint) ProtoMessage() {}
 
 func (x *BootstrapEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[21]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +2570,7 @@ func (x *BootstrapEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BootstrapEndpoint.ProtoReflect.Descriptor instead.
 func (*BootstrapEndpoint) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{21}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *BootstrapEndpoint) GetIp() []byte {
@@ -2330,7 +2597,7 @@ type BootstrapNode struct {
 
 func (x *BootstrapNode) Reset() {
 	*x = BootstrapNode{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[22]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2342,7 +2609,7 @@ func (x *BootstrapNode) String() string {
 func (*BootstrapNode) ProtoMessage() {}
 
 func (x *BootstrapNode) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[22]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2355,7 +2622,7 @@ func (x *BootstrapNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BootstrapNode.ProtoReflect.Descriptor instead.
 func (*BootstrapNode) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{22}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *BootstrapNode) GetPeerId() string {
@@ -2383,7 +2650,7 @@ type BootstrapBundle struct {
 
 func (x *BootstrapBundle) Reset() {
 	*x = BootstrapBundle{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[23]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +2662,7 @@ func (x *BootstrapBundle) String() string {
 func (*BootstrapBundle) ProtoMessage() {}
 
 func (x *BootstrapBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[23]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +2675,7 @@ func (x *BootstrapBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BootstrapBundle.ProtoReflect.Descriptor instead.
 func (*BootstrapBundle) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{23}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *BootstrapBundle) GetFormatVersion() uint32 {
@@ -2445,7 +2712,7 @@ type BootstrapState struct {
 
 func (x *BootstrapState) Reset() {
 	*x = BootstrapState{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[24]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +2724,7 @@ func (x *BootstrapState) String() string {
 func (*BootstrapState) ProtoMessage() {}
 
 func (x *BootstrapState) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[24]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +2737,7 @@ func (x *BootstrapState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BootstrapState.ProtoReflect.Descriptor instead.
 func (*BootstrapState) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{24}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *BootstrapState) GetPhase() BootstrapPhase {
@@ -2517,7 +2784,7 @@ type ImportBootstrapBundleRequest struct {
 
 func (x *ImportBootstrapBundleRequest) Reset() {
 	*x = ImportBootstrapBundleRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[25]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2529,7 +2796,7 @@ func (x *ImportBootstrapBundleRequest) String() string {
 func (*ImportBootstrapBundleRequest) ProtoMessage() {}
 
 func (x *ImportBootstrapBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[25]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2542,7 +2809,7 @@ func (x *ImportBootstrapBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportBootstrapBundleRequest.ProtoReflect.Descriptor instead.
 func (*ImportBootstrapBundleRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{25}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ImportBootstrapBundleRequest) GetCode() string {
@@ -2561,7 +2828,7 @@ type GenerateBootstrapBundleRequest struct {
 
 func (x *GenerateBootstrapBundleRequest) Reset() {
 	*x = GenerateBootstrapBundleRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[26]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2573,7 +2840,7 @@ func (x *GenerateBootstrapBundleRequest) String() string {
 func (*GenerateBootstrapBundleRequest) ProtoMessage() {}
 
 func (x *GenerateBootstrapBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[26]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2586,7 +2853,7 @@ func (x *GenerateBootstrapBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerateBootstrapBundleRequest.ProtoReflect.Descriptor instead.
 func (*GenerateBootstrapBundleRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{26}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GenerateBootstrapBundleRequest) GetPreferredNodeCount() uint32 {
@@ -2607,7 +2874,7 @@ type GeneratedBootstrapBundle struct {
 
 func (x *GeneratedBootstrapBundle) Reset() {
 	*x = GeneratedBootstrapBundle{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[27]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2619,7 +2886,7 @@ func (x *GeneratedBootstrapBundle) String() string {
 func (*GeneratedBootstrapBundle) ProtoMessage() {}
 
 func (x *GeneratedBootstrapBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[27]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2632,7 +2899,7 @@ func (x *GeneratedBootstrapBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GeneratedBootstrapBundle.ProtoReflect.Descriptor instead.
 func (*GeneratedBootstrapBundle) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{27}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GeneratedBootstrapBundle) GetCode() string {
@@ -2665,7 +2932,7 @@ type DeleteProfileRequest struct {
 
 func (x *DeleteProfileRequest) Reset() {
 	*x = DeleteProfileRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[28]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2677,7 +2944,7 @@ func (x *DeleteProfileRequest) String() string {
 func (*DeleteProfileRequest) ProtoMessage() {}
 
 func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[28]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2690,7 +2957,7 @@ func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteProfileRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{28}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeleteProfileRequest) GetConfirm() bool {
@@ -2709,7 +2976,7 @@ type GetAvailableCountriesRequest struct {
 
 func (x *GetAvailableCountriesRequest) Reset() {
 	*x = GetAvailableCountriesRequest{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[29]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2721,7 +2988,7 @@ func (x *GetAvailableCountriesRequest) String() string {
 func (*GetAvailableCountriesRequest) ProtoMessage() {}
 
 func (x *GetAvailableCountriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[29]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2734,7 +3001,7 @@ func (x *GetAvailableCountriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAvailableCountriesRequest.ProtoReflect.Descriptor instead.
 func (*GetAvailableCountriesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{29}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetAvailableCountriesRequest) GetRefresh() bool {
@@ -2755,7 +3022,7 @@ type AvailableCountries struct {
 
 func (x *AvailableCountries) Reset() {
 	*x = AvailableCountries{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[30]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2767,7 +3034,7 @@ func (x *AvailableCountries) String() string {
 func (*AvailableCountries) ProtoMessage() {}
 
 func (x *AvailableCountries) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[30]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2780,7 +3047,7 @@ func (x *AvailableCountries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AvailableCountries.ProtoReflect.Descriptor instead.
 func (*AvailableCountries) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{30}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AvailableCountries) GetStatus() AvailableCountriesStatus {
@@ -2819,7 +3086,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[31]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2831,7 +3098,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[31]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2844,7 +3111,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{31}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Event) GetSequence() uint64 {
@@ -2919,7 +3186,7 @@ type StatusChanged struct {
 
 func (x *StatusChanged) Reset() {
 	*x = StatusChanged{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[32]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2931,7 +3198,7 @@ func (x *StatusChanged) String() string {
 func (*StatusChanged) ProtoMessage() {}
 
 func (x *StatusChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[32]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2944,7 +3211,7 @@ func (x *StatusChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusChanged.ProtoReflect.Descriptor instead.
 func (*StatusChanged) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{32}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *StatusChanged) GetStatus() *Status {
@@ -2963,7 +3230,7 @@ type ContributionChanged struct {
 
 func (x *ContributionChanged) Reset() {
 	*x = ContributionChanged{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[33]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2975,7 +3242,7 @@ func (x *ContributionChanged) String() string {
 func (*ContributionChanged) ProtoMessage() {}
 
 func (x *ContributionChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[33]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2988,7 +3255,7 @@ func (x *ContributionChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContributionChanged.ProtoReflect.Descriptor instead.
 func (*ContributionChanged) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{33}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ContributionChanged) GetContribution() *Contribution {
@@ -3008,7 +3275,7 @@ type LogRecordAdded struct {
 
 func (x *LogRecordAdded) Reset() {
 	*x = LogRecordAdded{}
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[34]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3020,7 +3287,7 @@ func (x *LogRecordAdded) String() string {
 func (*LogRecordAdded) ProtoMessage() {}
 
 func (x *LogRecordAdded) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_local_v1_control_proto_msgTypes[34]
+	mi := &file_irvio_local_v1_control_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3033,7 +3300,7 @@ func (x *LogRecordAdded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRecordAdded.ProtoReflect.Descriptor instead.
 func (*LogRecordAdded) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_local_v1_control_proto_rawDescGZIP(), []int{34}
+	return file_irvio_local_v1_control_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LogRecordAdded) GetDaemonIncarnation() []byte {
@@ -3050,11 +3317,11 @@ func (x *LogRecordAdded) GetRecord() *LogRecord {
 	return nil
 }
 
-var File_proto_irvio_local_v1_control_proto protoreflect.FileDescriptor
+var File_irvio_local_v1_control_proto protoreflect.FileDescriptor
 
-const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
+const file_irvio_local_v1_control_proto_rawDesc = "" +
 	"\n" +
-	"\"proto/irvio/local/v1/control.proto\x12\x0ehydra.local.v1\"\x8a\x02\n" +
+	"\x1cirvio/local/v1/control.proto\x12\x0ehydra.local.v1\"\x8a\x02\n" +
 	"\bEnvelope\x12\x1b\n" +
 	"\tapi_major\x18\x01 \x01(\rR\bapiMajor\x12\x1b\n" +
 	"\tapi_minor\x18\x02 \x01(\rR\bapiMinor\x12\x1d\n" +
@@ -3064,7 +3331,7 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	" \x01(\v2\x17.hydra.local.v1.RequestH\x00R\arequest\x126\n" +
 	"\bresponse\x18\v \x01(\v2\x18.hydra.local.v1.ResponseH\x00R\bresponse\x12-\n" +
 	"\x05event\x18\f \x01(\v2\x15.hydra.local.v1.EventH\x00R\x05eventB\t\n" +
-	"\apayload\"\xcc\x06\n" +
+	"\apayload\"\x9f\a\n" +
 	"\aRequest\x12.\n" +
 	"\x06method\x18\x01 \x01(\x0e2\x16.hydra.local.v1.MethodR\x06method\x12!\n" +
 	"\fcountry_code\x18\x02 \x01(\tR\vcountryCode\x121\n" +
@@ -3077,14 +3344,17 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"\x0edelete_profile\x18\x0e \x01(\v2$.hydra.local.v1.DeleteProfileRequestR\rdeleteProfile\x12d\n" +
 	"\x17get_available_countries\x18\x0f \x01(\v2,.hydra.local.v1.GetAvailableCountriesRequestR\x15getAvailableCountries\x12G\n" +
 	"\x0fprivate_command\x18\x10 \x01(\v2\x1e.hydra.local.v1.PrivateCommandR\x0eprivateCommand\x12R\n" +
-	"\x11get_private_state\x18\x11 \x01(\v2&.hydra.local.v1.GetPrivateStateRequestR\x0fgetPrivateState\"\x95\x02\n" +
+	"\x11get_private_state\x18\x11 \x01(\v2&.hydra.local.v1.GetPrivateStateRequestR\x0fgetPrivateState\x12Q\n" +
+	"\x13split_tunnel_policy\x18\x12 \x01(\v2!.hydra.local.v1.SplitTunnelPolicyR\x11splitTunnelPolicy\"\x81\x03\n" +
 	"\x05Hello\x12(\n" +
 	"\x10server_api_major\x18\x01 \x01(\rR\x0eserverApiMajor\x12(\n" +
 	"\x10server_api_minor\x18\x02 \x01(\rR\x0eserverApiMinor\x120\n" +
 	"\x14negotiated_api_minor\x18\x03 \x01(\rR\x12negotiatedApiMinor\x12'\n" +
 	"\x0fproduct_version\x18\x04 \x01(\tR\x0eproductVersion\x12!\n" +
 	"\fcore_version\x18\x05 \x01(\tR\vcoreVersion\x12:\n" +
-	"\x19private_network_supported\x18\x06 \x01(\bR\x17privateNetworkSupported\"\xc4\x06\n" +
+	"\x19private_network_supported\x18\x06 \x01(\bR\x17privateNetworkSupported\x124\n" +
+	"\x16split_tunnel_supported\x18\a \x01(\bR\x14splitTunnelSupported\x124\n" +
+	"\x16geoip_update_supported\x18\b \x01(\bR\x14geoipUpdateSupported\"\xe8\a\n" +
 	"\bResponse\x12.\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1a.hydra.local.v1.ResultCodeR\x04code\x12!\n" +
 	"\fuser_message\x18\x02 \x01(\tR\vuserMessage\x12\x1a\n" +
@@ -3099,8 +3369,21 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"\x13available_countries\x18\x10 \x01(\v2\".hydra.local.v1.AvailableCountriesH\x00R\x12availableCountries\x12C\n" +
 	"\rtraffic_stats\x18\x11 \x01(\v2\x1c.hydra.local.v1.TrafficStatsH\x00R\ftrafficStats\x12C\n" +
 	"\rprivate_state\x18\x12 \x01(\v2\x1c.hydra.local.v1.PrivateStateH\x00R\fprivateState\x12M\n" +
-	"\x0eprivate_result\x18\x13 \x01(\v2$.hydra.local.v1.PrivateCommandResultH\x00R\rprivateResultB\t\n" +
-	"\apayload\"\xaa\x02\n" +
+	"\x0eprivate_result\x18\x13 \x01(\v2$.hydra.local.v1.PrivateCommandResultH\x00R\rprivateResult\x12P\n" +
+	"\x12split_tunnel_state\x18\x14 \x01(\v2 .hydra.local.v1.SplitTunnelStateH\x00R\x10splitTunnelState\x12P\n" +
+	"\x12geoip_update_state\x18\x15 \x01(\v2 .hydra.local.v1.GeoIPUpdateStateH\x00R\x10geoipUpdateStateB\t\n" +
+	"\apayload\"`\n" +
+	"\x10GeoIPUpdateState\x12\x18\n" +
+	"\arunning\x18\x01 \x01(\bR\arunning\x12\x1c\n" +
+	"\tcompleted\x18\x02 \x01(\bR\tcompleted\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"G\n" +
+	"\x11SplitTunnelPolicy\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x18\n" +
+	"\adomains\x18\x02 \x03(\tR\adomains\"\xaa\x01\n" +
+	"\x10SplitTunnelState\x127\n" +
+	"\x05saved\x18\x01 \x01(\v2!.hydra.local.v1.SplitTunnelPolicyR\x05saved\x12%\n" +
+	"\x0eactive_enabled\x18\x02 \x01(\bR\ractiveEnabled\x126\n" +
+	"\x17pending_next_connection\x18\x03 \x01(\bR\x15pendingNextConnection\"\xd6\x02\n" +
 	"\x0ePrivateCommand\x125\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1d.hydra.local.v1.PrivateActionR\x06action\x12\x17\n" +
 	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12#\n" +
@@ -3109,15 +3392,17 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"\x0finvitation_link\x18\x05 \x01(\tR\x0einvitationLink\x12)\n" +
 	"\x10lifetime_seconds\x18\x06 \x01(\rR\x0flifetimeSeconds\x12\x18\n" +
 	"\ahosting\x18\a \x01(\bR\ahosting\x12!\n" +
-	"\fauto_approve\x18\b \x01(\bR\vautoApprove\"<\n" +
+	"\fauto_approve\x18\b \x01(\bR\vautoApprove\x12*\n" +
+	"\x11allow_host_access\x18\t \x01(\bR\x0fallowHostAccess\"<\n" +
 	"\rPrivateTarget\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\x87\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xb3\x01\n" +
 	"\rPrivateMember\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
 	"\aallowed\x18\x03 \x01(\bR\aallowed\x12!\n" +
-	"\tconnected\x18\x04 \x01(\bH\x00R\tconnected\x88\x01\x01B\f\n" +
+	"\tconnected\x18\x04 \x01(\bH\x00R\tconnected\x88\x01\x01\x12*\n" +
+	"\x11allow_host_access\x18\x05 \x01(\bR\x0fallowHostAccessB\f\n" +
 	"\n" +
 	"_connected\"\x9c\x01\n" +
 	"\x11PrivateInvitation\x12#\n" +
@@ -3130,7 +3415,7 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"hostPeerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12&\n" +
-	"\x0fexpires_at_unix\x18\x04 \x01(\x03R\rexpiresAtUnix\"\xe2\x04\n" +
+	"\x0fexpires_at_unix\x18\x04 \x01(\x03R\rexpiresAtUnix\"\x92\x05\n" +
 	"\fPrivateState\x12\"\n" +
 	"\rlocal_peer_id\x18\x01 \x01(\tR\vlocalPeerId\x12%\n" +
 	"\x0ehosting_wanted\x18\x02 \x01(\bR\rhostingWanted\x12$\n" +
@@ -3145,7 +3430,8 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	" \x01(\rR\vmemberCount\x12)\n" +
 	"\x10invitation_count\x18\v \x01(\rR\x0finvitationCount\x12)\n" +
 	"\x10enrollment_count\x18\f \x01(\rR\x0fenrollmentCount\x12-\n" +
-	"\x12persistent_hosting\x18\r \x01(\bR\x11persistentHosting\"F\n" +
+	"\x12persistent_hosting\x18\r \x01(\bR\x11persistentHosting\x12.\n" +
+	"\x13host_access_address\x18\x0e \x01(\tR\x11hostAccessAddress\"F\n" +
 	"\x16GetPrivateStateRequest\x12\x16\n" +
 	"\x06offset\x18\x01 \x01(\rR\x06offset\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\"\x90\x01\n" +
@@ -3255,7 +3541,7 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"\fcontribution\x18\x01 \x01(\v2\x1c.hydra.local.v1.ContributionR\fcontribution\"r\n" +
 	"\x0eLogRecordAdded\x12-\n" +
 	"\x12daemon_incarnation\x18\x01 \x01(\fR\x11daemonIncarnation\x121\n" +
-	"\x06record\x18\x02 \x01(\v2\x19.hydra.local.v1.LogRecordR\x06record*\x98\x04\n" +
+	"\x06record\x18\x02 \x01(\v2\x19.hydra.local.v1.LogRecordR\x06record*\x88\x05\n" +
 	"\x06Method\x12\x16\n" +
 	"\x12METHOD_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fMETHOD_HELLO\x10\x01\x12\x15\n" +
@@ -3276,7 +3562,11 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	"\x0fMETHOD_SHUTDOWN\x10\x0f\x12\x1c\n" +
 	"\x18METHOD_GET_TRAFFIC_STATS\x10\x10\x12\x1c\n" +
 	"\x18METHOD_GET_PRIVATE_STATE\x10\x11\x12\x1a\n" +
-	"\x16METHOD_PRIVATE_COMMAND\x10\x12*\x86\x02\n" +
+	"\x16METHOD_PRIVATE_COMMAND\x10\x12\x12\x1b\n" +
+	"\x17METHOD_GET_SPLIT_TUNNEL\x10\x13\x12\x1b\n" +
+	"\x17METHOD_SET_SPLIT_TUNNEL\x10\x14\x12\x1b\n" +
+	"\x17METHOD_GET_GEOIP_UPDATE\x10\x15\x12\x17\n" +
+	"\x13METHOD_UPDATE_GEOIP\x10\x16*\x86\x02\n" +
 	"\n" +
 	"ResultCode\x12\x1b\n" +
 	"\x17RESULT_CODE_UNSPECIFIED\x10\x00\x12\x12\n" +
@@ -3316,7 +3606,7 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	" AVAILABLE_COUNTRIES_STATUS_READY\x10\x01\x12&\n" +
 	"\"AVAILABLE_COUNTRIES_STATUS_PARTIAL\x10\x02\x12$\n" +
 	" AVAILABLE_COUNTRIES_STATUS_EMPTY\x10\x03\x12*\n" +
-	"&AVAILABLE_COUNTRIES_STATUS_UNAVAILABLE\x10\x04*\x9f\x03\n" +
+	"&AVAILABLE_COUNTRIES_STATUS_UNAVAILABLE\x10\x04*\xc3\x03\n" +
 	"\rPrivateAction\x12\x1e\n" +
 	"\x1aPRIVATE_ACTION_UNSPECIFIED\x10\x00\x12$\n" +
 	" PRIVATE_ACTION_CREATE_INVITATION\x10\x01\x12$\n" +
@@ -3329,23 +3619,24 @@ const file_proto_irvio_local_v1_control_proto_rawDesc = "" +
 	" PRIVATE_ACTION_CANCEL_ENROLLMENT\x10\b\x12\x1a\n" +
 	"\x16PRIVATE_ACTION_CONNECT\x10\t\x12)\n" +
 	"%PRIVATE_ACTION_SET_PERSISTENT_HOSTING\x10\n" +
-	"B;Z9github.com/Irviodotnet/Irvio/proto/irvio/local/v1;localv1b\x06proto3"
+	"\x12\"\n" +
+	"\x1ePRIVATE_ACTION_SET_HOST_ACCESS\x10\vB;Z9github.com/Irviodotnet/Irvio/proto/irvio/local/v1;localv1b\x06proto3"
 
 var (
-	file_proto_irvio_local_v1_control_proto_rawDescOnce sync.Once
-	file_proto_irvio_local_v1_control_proto_rawDescData []byte
+	file_irvio_local_v1_control_proto_rawDescOnce sync.Once
+	file_irvio_local_v1_control_proto_rawDescData []byte
 )
 
-func file_proto_irvio_local_v1_control_proto_rawDescGZIP() []byte {
-	file_proto_irvio_local_v1_control_proto_rawDescOnce.Do(func() {
-		file_proto_irvio_local_v1_control_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_proto_irvio_local_v1_control_proto_rawDesc), len(file_proto_irvio_local_v1_control_proto_rawDesc)))
+func file_irvio_local_v1_control_proto_rawDescGZIP() []byte {
+	file_irvio_local_v1_control_proto_rawDescOnce.Do(func() {
+		file_irvio_local_v1_control_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_irvio_local_v1_control_proto_rawDesc), len(file_irvio_local_v1_control_proto_rawDesc)))
 	})
-	return file_proto_irvio_local_v1_control_proto_rawDescData
+	return file_irvio_local_v1_control_proto_rawDescData
 }
 
-var file_proto_irvio_local_v1_control_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_proto_irvio_local_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
-var file_proto_irvio_local_v1_control_proto_goTypes = []any{
+var file_irvio_local_v1_control_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_irvio_local_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_irvio_local_v1_control_proto_goTypes = []any{
 	(Method)(0),                            // 0: hydra.local.v1.Method
 	(ResultCode)(0),                        // 1: hydra.local.v1.ResultCode
 	(ConnectionState)(0),                   // 2: hydra.local.v1.ConnectionState
@@ -3357,104 +3648,111 @@ var file_proto_irvio_local_v1_control_proto_goTypes = []any{
 	(*Request)(nil),                        // 8: hydra.local.v1.Request
 	(*Hello)(nil),                          // 9: hydra.local.v1.Hello
 	(*Response)(nil),                       // 10: hydra.local.v1.Response
-	(*PrivateCommand)(nil),                 // 11: hydra.local.v1.PrivateCommand
-	(*PrivateTarget)(nil),                  // 12: hydra.local.v1.PrivateTarget
-	(*PrivateMember)(nil),                  // 13: hydra.local.v1.PrivateMember
-	(*PrivateInvitation)(nil),              // 14: hydra.local.v1.PrivateInvitation
-	(*PrivateEnrollment)(nil),              // 15: hydra.local.v1.PrivateEnrollment
-	(*PrivateState)(nil),                   // 16: hydra.local.v1.PrivateState
-	(*GetPrivateStateRequest)(nil),         // 17: hydra.local.v1.GetPrivateStateRequest
-	(*PrivateCommandResult)(nil),           // 18: hydra.local.v1.PrivateCommandResult
-	(*TrafficStats)(nil),                   // 19: hydra.local.v1.TrafficStats
-	(*Status)(nil),                         // 20: hydra.local.v1.Status
-	(*ConnectionInfo)(nil),                 // 21: hydra.local.v1.ConnectionInfo
-	(*UserVisibleError)(nil),               // 22: hydra.local.v1.UserVisibleError
-	(*Contribution)(nil),                   // 23: hydra.local.v1.Contribution
-	(*GetRecentLogsRequest)(nil),           // 24: hydra.local.v1.GetRecentLogsRequest
-	(*SubscribeLogsRequest)(nil),           // 25: hydra.local.v1.SubscribeLogsRequest
-	(*LogRecord)(nil),                      // 26: hydra.local.v1.LogRecord
-	(*LogTail)(nil),                        // 27: hydra.local.v1.LogTail
-	(*BootstrapEndpoint)(nil),              // 28: hydra.local.v1.BootstrapEndpoint
-	(*BootstrapNode)(nil),                  // 29: hydra.local.v1.BootstrapNode
-	(*BootstrapBundle)(nil),                // 30: hydra.local.v1.BootstrapBundle
-	(*BootstrapState)(nil),                 // 31: hydra.local.v1.BootstrapState
-	(*ImportBootstrapBundleRequest)(nil),   // 32: hydra.local.v1.ImportBootstrapBundleRequest
-	(*GenerateBootstrapBundleRequest)(nil), // 33: hydra.local.v1.GenerateBootstrapBundleRequest
-	(*GeneratedBootstrapBundle)(nil),       // 34: hydra.local.v1.GeneratedBootstrapBundle
-	(*DeleteProfileRequest)(nil),           // 35: hydra.local.v1.DeleteProfileRequest
-	(*GetAvailableCountriesRequest)(nil),   // 36: hydra.local.v1.GetAvailableCountriesRequest
-	(*AvailableCountries)(nil),             // 37: hydra.local.v1.AvailableCountries
-	(*Event)(nil),                          // 38: hydra.local.v1.Event
-	(*StatusChanged)(nil),                  // 39: hydra.local.v1.StatusChanged
-	(*ContributionChanged)(nil),            // 40: hydra.local.v1.ContributionChanged
-	(*LogRecordAdded)(nil),                 // 41: hydra.local.v1.LogRecordAdded
-	nil,                                    // 42: hydra.local.v1.LogRecord.FieldsEntry
+	(*GeoIPUpdateState)(nil),               // 11: hydra.local.v1.GeoIPUpdateState
+	(*SplitTunnelPolicy)(nil),              // 12: hydra.local.v1.SplitTunnelPolicy
+	(*SplitTunnelState)(nil),               // 13: hydra.local.v1.SplitTunnelState
+	(*PrivateCommand)(nil),                 // 14: hydra.local.v1.PrivateCommand
+	(*PrivateTarget)(nil),                  // 15: hydra.local.v1.PrivateTarget
+	(*PrivateMember)(nil),                  // 16: hydra.local.v1.PrivateMember
+	(*PrivateInvitation)(nil),              // 17: hydra.local.v1.PrivateInvitation
+	(*PrivateEnrollment)(nil),              // 18: hydra.local.v1.PrivateEnrollment
+	(*PrivateState)(nil),                   // 19: hydra.local.v1.PrivateState
+	(*GetPrivateStateRequest)(nil),         // 20: hydra.local.v1.GetPrivateStateRequest
+	(*PrivateCommandResult)(nil),           // 21: hydra.local.v1.PrivateCommandResult
+	(*TrafficStats)(nil),                   // 22: hydra.local.v1.TrafficStats
+	(*Status)(nil),                         // 23: hydra.local.v1.Status
+	(*ConnectionInfo)(nil),                 // 24: hydra.local.v1.ConnectionInfo
+	(*UserVisibleError)(nil),               // 25: hydra.local.v1.UserVisibleError
+	(*Contribution)(nil),                   // 26: hydra.local.v1.Contribution
+	(*GetRecentLogsRequest)(nil),           // 27: hydra.local.v1.GetRecentLogsRequest
+	(*SubscribeLogsRequest)(nil),           // 28: hydra.local.v1.SubscribeLogsRequest
+	(*LogRecord)(nil),                      // 29: hydra.local.v1.LogRecord
+	(*LogTail)(nil),                        // 30: hydra.local.v1.LogTail
+	(*BootstrapEndpoint)(nil),              // 31: hydra.local.v1.BootstrapEndpoint
+	(*BootstrapNode)(nil),                  // 32: hydra.local.v1.BootstrapNode
+	(*BootstrapBundle)(nil),                // 33: hydra.local.v1.BootstrapBundle
+	(*BootstrapState)(nil),                 // 34: hydra.local.v1.BootstrapState
+	(*ImportBootstrapBundleRequest)(nil),   // 35: hydra.local.v1.ImportBootstrapBundleRequest
+	(*GenerateBootstrapBundleRequest)(nil), // 36: hydra.local.v1.GenerateBootstrapBundleRequest
+	(*GeneratedBootstrapBundle)(nil),       // 37: hydra.local.v1.GeneratedBootstrapBundle
+	(*DeleteProfileRequest)(nil),           // 38: hydra.local.v1.DeleteProfileRequest
+	(*GetAvailableCountriesRequest)(nil),   // 39: hydra.local.v1.GetAvailableCountriesRequest
+	(*AvailableCountries)(nil),             // 40: hydra.local.v1.AvailableCountries
+	(*Event)(nil),                          // 41: hydra.local.v1.Event
+	(*StatusChanged)(nil),                  // 42: hydra.local.v1.StatusChanged
+	(*ContributionChanged)(nil),            // 43: hydra.local.v1.ContributionChanged
+	(*LogRecordAdded)(nil),                 // 44: hydra.local.v1.LogRecordAdded
+	nil,                                    // 45: hydra.local.v1.LogRecord.FieldsEntry
 }
-var file_proto_irvio_local_v1_control_proto_depIdxs = []int32{
+var file_irvio_local_v1_control_proto_depIdxs = []int32{
 	8,  // 0: hydra.local.v1.Envelope.request:type_name -> hydra.local.v1.Request
 	10, // 1: hydra.local.v1.Envelope.response:type_name -> hydra.local.v1.Response
-	38, // 2: hydra.local.v1.Envelope.event:type_name -> hydra.local.v1.Event
+	41, // 2: hydra.local.v1.Envelope.event:type_name -> hydra.local.v1.Event
 	0,  // 3: hydra.local.v1.Request.method:type_name -> hydra.local.v1.Method
-	24, // 4: hydra.local.v1.Request.get_recent_logs:type_name -> hydra.local.v1.GetRecentLogsRequest
-	25, // 5: hydra.local.v1.Request.subscribe_logs:type_name -> hydra.local.v1.SubscribeLogsRequest
-	32, // 6: hydra.local.v1.Request.import_bootstrap_bundle:type_name -> hydra.local.v1.ImportBootstrapBundleRequest
-	33, // 7: hydra.local.v1.Request.generate_bootstrap_bundle:type_name -> hydra.local.v1.GenerateBootstrapBundleRequest
-	35, // 8: hydra.local.v1.Request.delete_profile:type_name -> hydra.local.v1.DeleteProfileRequest
-	36, // 9: hydra.local.v1.Request.get_available_countries:type_name -> hydra.local.v1.GetAvailableCountriesRequest
-	11, // 10: hydra.local.v1.Request.private_command:type_name -> hydra.local.v1.PrivateCommand
-	17, // 11: hydra.local.v1.Request.get_private_state:type_name -> hydra.local.v1.GetPrivateStateRequest
-	1,  // 12: hydra.local.v1.Response.code:type_name -> hydra.local.v1.ResultCode
-	9,  // 13: hydra.local.v1.Response.hello:type_name -> hydra.local.v1.Hello
-	20, // 14: hydra.local.v1.Response.status:type_name -> hydra.local.v1.Status
-	23, // 15: hydra.local.v1.Response.contribution:type_name -> hydra.local.v1.Contribution
-	27, // 16: hydra.local.v1.Response.log_tail:type_name -> hydra.local.v1.LogTail
-	31, // 17: hydra.local.v1.Response.bootstrap_state:type_name -> hydra.local.v1.BootstrapState
-	34, // 18: hydra.local.v1.Response.generated_bootstrap_bundle:type_name -> hydra.local.v1.GeneratedBootstrapBundle
-	37, // 19: hydra.local.v1.Response.available_countries:type_name -> hydra.local.v1.AvailableCountries
-	19, // 20: hydra.local.v1.Response.traffic_stats:type_name -> hydra.local.v1.TrafficStats
-	16, // 21: hydra.local.v1.Response.private_state:type_name -> hydra.local.v1.PrivateState
-	18, // 22: hydra.local.v1.Response.private_result:type_name -> hydra.local.v1.PrivateCommandResult
-	6,  // 23: hydra.local.v1.PrivateCommand.action:type_name -> hydra.local.v1.PrivateAction
-	12, // 24: hydra.local.v1.PrivateState.targets:type_name -> hydra.local.v1.PrivateTarget
-	13, // 25: hydra.local.v1.PrivateState.members:type_name -> hydra.local.v1.PrivateMember
-	14, // 26: hydra.local.v1.PrivateState.invitations:type_name -> hydra.local.v1.PrivateInvitation
-	15, // 27: hydra.local.v1.PrivateState.enrollments:type_name -> hydra.local.v1.PrivateEnrollment
-	2,  // 28: hydra.local.v1.Status.state:type_name -> hydra.local.v1.ConnectionState
-	21, // 29: hydra.local.v1.Status.connection:type_name -> hydra.local.v1.ConnectionInfo
-	22, // 30: hydra.local.v1.Status.error:type_name -> hydra.local.v1.UserVisibleError
-	1,  // 31: hydra.local.v1.UserVisibleError.code:type_name -> hydra.local.v1.ResultCode
-	3,  // 32: hydra.local.v1.LogRecord.severity:type_name -> hydra.local.v1.LogSeverity
-	42, // 33: hydra.local.v1.LogRecord.fields:type_name -> hydra.local.v1.LogRecord.FieldsEntry
-	26, // 34: hydra.local.v1.LogTail.records:type_name -> hydra.local.v1.LogRecord
-	28, // 35: hydra.local.v1.BootstrapNode.endpoints:type_name -> hydra.local.v1.BootstrapEndpoint
-	29, // 36: hydra.local.v1.BootstrapBundle.nodes:type_name -> hydra.local.v1.BootstrapNode
-	4,  // 37: hydra.local.v1.BootstrapState.phase:type_name -> hydra.local.v1.BootstrapPhase
-	1,  // 38: hydra.local.v1.BootstrapState.last_error_code:type_name -> hydra.local.v1.ResultCode
-	5,  // 39: hydra.local.v1.AvailableCountries.status:type_name -> hydra.local.v1.AvailableCountriesStatus
-	39, // 40: hydra.local.v1.Event.status_changed:type_name -> hydra.local.v1.StatusChanged
-	40, // 41: hydra.local.v1.Event.contribution_changed:type_name -> hydra.local.v1.ContributionChanged
-	41, // 42: hydra.local.v1.Event.log_record_added:type_name -> hydra.local.v1.LogRecordAdded
-	20, // 43: hydra.local.v1.StatusChanged.status:type_name -> hydra.local.v1.Status
-	23, // 44: hydra.local.v1.ContributionChanged.contribution:type_name -> hydra.local.v1.Contribution
-	26, // 45: hydra.local.v1.LogRecordAdded.record:type_name -> hydra.local.v1.LogRecord
-	46, // [46:46] is the sub-list for method output_type
-	46, // [46:46] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	27, // 4: hydra.local.v1.Request.get_recent_logs:type_name -> hydra.local.v1.GetRecentLogsRequest
+	28, // 5: hydra.local.v1.Request.subscribe_logs:type_name -> hydra.local.v1.SubscribeLogsRequest
+	35, // 6: hydra.local.v1.Request.import_bootstrap_bundle:type_name -> hydra.local.v1.ImportBootstrapBundleRequest
+	36, // 7: hydra.local.v1.Request.generate_bootstrap_bundle:type_name -> hydra.local.v1.GenerateBootstrapBundleRequest
+	38, // 8: hydra.local.v1.Request.delete_profile:type_name -> hydra.local.v1.DeleteProfileRequest
+	39, // 9: hydra.local.v1.Request.get_available_countries:type_name -> hydra.local.v1.GetAvailableCountriesRequest
+	14, // 10: hydra.local.v1.Request.private_command:type_name -> hydra.local.v1.PrivateCommand
+	20, // 11: hydra.local.v1.Request.get_private_state:type_name -> hydra.local.v1.GetPrivateStateRequest
+	12, // 12: hydra.local.v1.Request.split_tunnel_policy:type_name -> hydra.local.v1.SplitTunnelPolicy
+	1,  // 13: hydra.local.v1.Response.code:type_name -> hydra.local.v1.ResultCode
+	9,  // 14: hydra.local.v1.Response.hello:type_name -> hydra.local.v1.Hello
+	23, // 15: hydra.local.v1.Response.status:type_name -> hydra.local.v1.Status
+	26, // 16: hydra.local.v1.Response.contribution:type_name -> hydra.local.v1.Contribution
+	30, // 17: hydra.local.v1.Response.log_tail:type_name -> hydra.local.v1.LogTail
+	34, // 18: hydra.local.v1.Response.bootstrap_state:type_name -> hydra.local.v1.BootstrapState
+	37, // 19: hydra.local.v1.Response.generated_bootstrap_bundle:type_name -> hydra.local.v1.GeneratedBootstrapBundle
+	40, // 20: hydra.local.v1.Response.available_countries:type_name -> hydra.local.v1.AvailableCountries
+	22, // 21: hydra.local.v1.Response.traffic_stats:type_name -> hydra.local.v1.TrafficStats
+	19, // 22: hydra.local.v1.Response.private_state:type_name -> hydra.local.v1.PrivateState
+	21, // 23: hydra.local.v1.Response.private_result:type_name -> hydra.local.v1.PrivateCommandResult
+	13, // 24: hydra.local.v1.Response.split_tunnel_state:type_name -> hydra.local.v1.SplitTunnelState
+	11, // 25: hydra.local.v1.Response.geoip_update_state:type_name -> hydra.local.v1.GeoIPUpdateState
+	12, // 26: hydra.local.v1.SplitTunnelState.saved:type_name -> hydra.local.v1.SplitTunnelPolicy
+	6,  // 27: hydra.local.v1.PrivateCommand.action:type_name -> hydra.local.v1.PrivateAction
+	15, // 28: hydra.local.v1.PrivateState.targets:type_name -> hydra.local.v1.PrivateTarget
+	16, // 29: hydra.local.v1.PrivateState.members:type_name -> hydra.local.v1.PrivateMember
+	17, // 30: hydra.local.v1.PrivateState.invitations:type_name -> hydra.local.v1.PrivateInvitation
+	18, // 31: hydra.local.v1.PrivateState.enrollments:type_name -> hydra.local.v1.PrivateEnrollment
+	2,  // 32: hydra.local.v1.Status.state:type_name -> hydra.local.v1.ConnectionState
+	24, // 33: hydra.local.v1.Status.connection:type_name -> hydra.local.v1.ConnectionInfo
+	25, // 34: hydra.local.v1.Status.error:type_name -> hydra.local.v1.UserVisibleError
+	1,  // 35: hydra.local.v1.UserVisibleError.code:type_name -> hydra.local.v1.ResultCode
+	3,  // 36: hydra.local.v1.LogRecord.severity:type_name -> hydra.local.v1.LogSeverity
+	45, // 37: hydra.local.v1.LogRecord.fields:type_name -> hydra.local.v1.LogRecord.FieldsEntry
+	29, // 38: hydra.local.v1.LogTail.records:type_name -> hydra.local.v1.LogRecord
+	31, // 39: hydra.local.v1.BootstrapNode.endpoints:type_name -> hydra.local.v1.BootstrapEndpoint
+	32, // 40: hydra.local.v1.BootstrapBundle.nodes:type_name -> hydra.local.v1.BootstrapNode
+	4,  // 41: hydra.local.v1.BootstrapState.phase:type_name -> hydra.local.v1.BootstrapPhase
+	1,  // 42: hydra.local.v1.BootstrapState.last_error_code:type_name -> hydra.local.v1.ResultCode
+	5,  // 43: hydra.local.v1.AvailableCountries.status:type_name -> hydra.local.v1.AvailableCountriesStatus
+	42, // 44: hydra.local.v1.Event.status_changed:type_name -> hydra.local.v1.StatusChanged
+	43, // 45: hydra.local.v1.Event.contribution_changed:type_name -> hydra.local.v1.ContributionChanged
+	44, // 46: hydra.local.v1.Event.log_record_added:type_name -> hydra.local.v1.LogRecordAdded
+	23, // 47: hydra.local.v1.StatusChanged.status:type_name -> hydra.local.v1.Status
+	26, // 48: hydra.local.v1.ContributionChanged.contribution:type_name -> hydra.local.v1.Contribution
+	29, // 49: hydra.local.v1.LogRecordAdded.record:type_name -> hydra.local.v1.LogRecord
+	50, // [50:50] is the sub-list for method output_type
+	50, // [50:50] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
-func init() { file_proto_irvio_local_v1_control_proto_init() }
-func file_proto_irvio_local_v1_control_proto_init() {
-	if File_proto_irvio_local_v1_control_proto != nil {
+func init() { file_irvio_local_v1_control_proto_init() }
+func file_irvio_local_v1_control_proto_init() {
+	if File_irvio_local_v1_control_proto != nil {
 		return
 	}
-	file_proto_irvio_local_v1_control_proto_msgTypes[0].OneofWrappers = []any{
+	file_irvio_local_v1_control_proto_msgTypes[0].OneofWrappers = []any{
 		(*Envelope_Request)(nil),
 		(*Envelope_Response)(nil),
 		(*Envelope_Event)(nil),
 	}
-	file_proto_irvio_local_v1_control_proto_msgTypes[3].OneofWrappers = []any{
+	file_irvio_local_v1_control_proto_msgTypes[3].OneofWrappers = []any{
 		(*Response_Hello)(nil),
 		(*Response_Status)(nil),
 		(*Response_Contribution)(nil),
@@ -3465,11 +3763,13 @@ func file_proto_irvio_local_v1_control_proto_init() {
 		(*Response_TrafficStats)(nil),
 		(*Response_PrivateState)(nil),
 		(*Response_PrivateResult)(nil),
+		(*Response_SplitTunnelState)(nil),
+		(*Response_GeoipUpdateState)(nil),
 	}
-	file_proto_irvio_local_v1_control_proto_msgTypes[6].OneofWrappers = []any{}
-	file_proto_irvio_local_v1_control_proto_msgTypes[12].OneofWrappers = []any{}
-	file_proto_irvio_local_v1_control_proto_msgTypes[14].OneofWrappers = []any{}
-	file_proto_irvio_local_v1_control_proto_msgTypes[31].OneofWrappers = []any{
+	file_irvio_local_v1_control_proto_msgTypes[9].OneofWrappers = []any{}
+	file_irvio_local_v1_control_proto_msgTypes[15].OneofWrappers = []any{}
+	file_irvio_local_v1_control_proto_msgTypes[17].OneofWrappers = []any{}
+	file_irvio_local_v1_control_proto_msgTypes[34].OneofWrappers = []any{
 		(*Event_StatusChanged)(nil),
 		(*Event_ContributionChanged)(nil),
 		(*Event_LogRecordAdded)(nil),
@@ -3478,18 +3778,18 @@ func file_proto_irvio_local_v1_control_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_irvio_local_v1_control_proto_rawDesc), len(file_proto_irvio_local_v1_control_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_irvio_local_v1_control_proto_rawDesc), len(file_irvio_local_v1_control_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   36,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_proto_irvio_local_v1_control_proto_goTypes,
-		DependencyIndexes: file_proto_irvio_local_v1_control_proto_depIdxs,
-		EnumInfos:         file_proto_irvio_local_v1_control_proto_enumTypes,
-		MessageInfos:      file_proto_irvio_local_v1_control_proto_msgTypes,
+		GoTypes:           file_irvio_local_v1_control_proto_goTypes,
+		DependencyIndexes: file_irvio_local_v1_control_proto_depIdxs,
+		EnumInfos:         file_irvio_local_v1_control_proto_enumTypes,
+		MessageInfos:      file_irvio_local_v1_control_proto_msgTypes,
 	}.Build()
-	File_proto_irvio_local_v1_control_proto = out.File
-	file_proto_irvio_local_v1_control_proto_goTypes = nil
-	file_proto_irvio_local_v1_control_proto_depIdxs = nil
+	File_irvio_local_v1_control_proto = out.File
+	file_irvio_local_v1_control_proto_goTypes = nil
+	file_irvio_local_v1_control_proto_depIdxs = nil
 }

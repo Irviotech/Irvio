@@ -27,13 +27,13 @@ func (p partialServerProvider) Servers(context.Context, string, int) ([]peer.ID,
 func TestCandidateSelectionUsesPartialDiscoveryWhileRequestIsLive(t *testing.T) {
 	live := testPeerID(t)
 	p := &CandidateProvider{local: testPeerID(t), servers: partialServerProvider{[]peer.ID{live}}, primary: make(map[string]peer.ID), fallback: make(map[string][]peer.ID)}
-	values, err := p.selectServers(context.Background(), "NL")
-	if err != nil || !slices.Equal(values, []peer.ID{live}) {
+	values, partial, err := p.selectServers(context.Background(), "NL")
+	if err != nil || !partial || !slices.Equal(values, []peer.ID{live}) {
 		t.Fatalf("partial discovery discarded: %v %v", values, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := p.selectServers(ctx, "NL"); err == nil {
+	if _, _, err := p.selectServers(ctx, "NL"); err == nil {
 		t.Fatal("canceled caller must not start acquisition")
 	}
 }

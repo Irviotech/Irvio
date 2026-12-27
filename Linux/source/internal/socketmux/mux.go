@@ -26,11 +26,12 @@ const (
 )
 
 type physicalSocket struct {
-	family  AddressFamily
-	conn    *net.UDPConn
-	local   netip.AddrPort
-	writeMu sync.Mutex
-	setMark func(uint32) error
+	family            AddressFamily
+	conn              *net.UDPConn
+	local             netip.AddrPort
+	writeMu           sync.Mutex
+	setMark           func(uint32) error
+	setFragmentPolicy func(bool) error
 }
 
 type socketListener func(context.Context, AddressFamily, netip.Addr, uint16) (*net.UDPConn, error)
@@ -311,6 +312,10 @@ func (m *Mux) waitReadRetry(delay time.Duration) bool {
 }
 
 func (m *Mux) writeTo(ctx context.Context, payload []byte, destination netip.AddrPort) (int, error) {
+	return m.writeToPolicy(ctx, payload, destination, false)
+}
+
+func (m *Mux) writeToPolicy(ctx context.Context, payload []byte, destination netip.AddrPort, noFragment bool) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -330,6 +335,18 @@ func (m *Mux) writeTo(ctx context.Context, payload []byte, destination netip.Add
 	defer m.finishWrite()
 	socket.writeMu.Lock()
 	defer socket.writeMu.Unlock()
+	if noFragment && socket.setFragmentPolicy == nil {
+		setter, err := newFragmentPolicy(socket.conn, socket.family)
+		if err != nil {
+			return 0, err
+		}
+		socket.setFragmentPolicy = setter
+	}
+	if socket.setFragmentPolicy != nil {
+		if err := socket.setFragmentPolicy(noFragment); err != nil {
+			return 0, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}

@@ -84,6 +84,9 @@ type CandidateRequest struct {
 }
 
 type CandidateBatch struct {
+	Partial bool
+	// Ineligible peers seen by discovery must not be restored from an older batch.
+	RejectedPeerIDs    []peer.ID
 	Target             Target
 	Country            CountryIntent
 	AvailablePeerCount int
@@ -163,6 +166,8 @@ const (
 	OutcomeRouteFailed
 	// OutcomeLocalPromotionFailed means the remote path succeeded but local activation failed.
 	OutcomeLocalPromotionFailed
+	// OutcomeCandidateStale rejects obsolete local metadata before any remote attempt.
+	OutcomeCandidateStale
 )
 
 type ConnectionEventType uint8

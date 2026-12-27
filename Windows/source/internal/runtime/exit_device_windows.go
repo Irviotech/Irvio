@@ -35,12 +35,14 @@ type windowsExitControlPolicy interface {
 
 // windowsExitDevice owns the long-lived adapter/control rule, not generation-local AWG or leases.
 type windowsExitDevice struct {
-	tun     windowsExitTUN
-	control windowsExitControl
-	policy  windowsExitControlPolicy
-	grant   killswitch.WindowsExitControl
-	closing bool
-	mu      sync.Mutex
+	tun           windowsExitTUN
+	control       windowsExitControl
+	policy        windowsExitControlPolicy
+	grant         killswitch.WindowsExitControl
+	closing       bool
+	hostDirectory string
+	hostServices  map[netip.AddrPort]*winfirewall.OwnedControl
+	mu            sync.Mutex
 }
 
 type windowsExitDeviceFactory struct {
@@ -83,7 +85,7 @@ func openWindowsExitDevice(ctx context.Context, config ExitServerConfig, journal
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	d := &windowsExitDevice{grant: killswitch.WindowsExitControl{Local: netip.AddrPortFrom(address.Addr(), config.SessionControlPort), Clients: config.IPv4Pool}}
+	d := &windowsExitDevice{hostDirectory: filepath.Join(journal, "host-services"), hostServices: make(map[netip.AddrPort]*winfirewall.OwnedControl), grant: killswitch.WindowsExitControl{Local: netip.AddrPortFrom(address.Addr(), config.SessionControlPort), Clients: config.IPv4Pool}}
 	fail := func(cause error) (*windowsExitDevice, error) {
 		if err := d.Close(); err != nil {
 			return d, errors.Join(cause, err)
@@ -147,6 +149,12 @@ func (d *windowsExitDevice) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.closing = true
+	for key, rule := range d.hostServices {
+		if err := rule.Close(); err != nil {
+			return err
+		}
+		delete(d.hostServices, key)
+	}
 	if d.policy != nil {
 		if err := d.policy.UpdateExitControl(context.Background(), nil); err != nil {
 			return err

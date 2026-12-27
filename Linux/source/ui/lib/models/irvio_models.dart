@@ -79,6 +79,7 @@ class IrvioHello {
     required this.productVersion,
     required this.coreVersion,
     this.privateNetworkSupported = false,
+    this.splitTunnelSupported = false,
   });
 
   final int serverMajor;
@@ -87,6 +88,8 @@ class IrvioHello {
   final String productVersion;
   final String coreVersion;
   final bool privateNetworkSupported;
+  final bool splitTunnelSupported;
+  bool get supportsSplitTunnel => negotiatedMinor >= 9 && splitTunnelSupported;
 
   bool get supportsPrivateNetwork =>
       negotiatedMinor >= 6 && privateNetworkSupported;

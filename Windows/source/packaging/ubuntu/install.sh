@@ -70,7 +70,7 @@ cp -a --no-preserve=ownership "$BUNDLE/payload/bin" "$BUNDLE/payload/ui" "$BUNDL
 install -d -m 0755 "$stage/scripts"
 install -m 0644 "$BUNDLE/scripts/common.sh" "$stage/scripts/common.sh"
 install -m 0755 "$BUNDLE/uninstall.sh" "$stage/uninstall.sh"
-install -m 0644 "$BUNDLE/install.md" "$BUNDLE/BUILD_INFO.json" "$stage/"
+install -m 0644 "$BUNDLE/BUILD_INFO.json" "$stage/"
 install -m 0644 "$BUNDLE/integration/INSTALL_MARKER" "$stage/INSTALL_MARKER"
 configure_desktop_access "$stage" "$target_uid"
 chmod -R go-w "$stage"

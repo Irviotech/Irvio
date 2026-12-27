@@ -26,15 +26,16 @@ type privateInvitationView struct {
 	ExpiresAt         int64
 }
 type privateManagementView struct {
-	Revision      uint64
-	HostPeerID    string
-	HostingWanted bool
-	Target        peer.ID
-	Targets       []privateTargetView
-	Members       []privateaccess.Member
-	Invitations   []privateInvitationView
-	Enrollments   []privateaccess.EnrollmentSummary
-	Connected     map[peer.ID]bool
+	Revision          uint64
+	HostPeerID        string
+	HostAccessAddress string
+	HostingWanted     bool
+	Target            peer.ID
+	Targets           []privateTargetView
+	Members           []privateaccess.Member
+	Invitations       []privateInvitationView
+	Enrollments       []privateaccess.EnrollmentSummary
+	Connected         map[peer.ID]bool
 }
 
 // lockPrivateManagement serializes administrative changes with full leave and profile deletion.
@@ -83,6 +84,9 @@ func (d *desktopController) PrivateManagement(ctx context.Context) (privateManag
 	view.Connected = map[peer.ID]bool{}
 	if d.daemon != nil && d.desiredPrivate.Hosting {
 		view.Connected = d.daemon.PrivateConnectedPeers()
+		if runtime, ok := d.daemon.(interface{ PrivateHostAccessAddress() string }); ok {
+			view.HostAccessAddress = runtime.PrivateHostAccessAddress()
+		}
 	}
 	view.Enrollments, err = state.EnrollmentSummaries()
 	if err != nil {
@@ -118,6 +122,10 @@ func (d *desktopController) CreatePrivateInvitation(ctx context.Context, lifetim
 }
 
 func (d *desktopController) createPrivateInvitation(ctx context.Context, lifetime time.Duration, automatic bool) (string, error) {
+	return d.createPrivateInvitationWithHostAccess(ctx, lifetime, automatic, false)
+}
+
+func (d *desktopController) createPrivateInvitationWithHostAccess(ctx context.Context, lifetime time.Duration, automatic, allowHostAccess bool) (string, error) {
 	if err := d.lockPrivateManagement(ctx); err != nil {
 		return "", err
 	}
@@ -138,11 +146,7 @@ func (d *desktopController) createPrivateInvitation(ctx context.Context, lifetim
 		return "", privateaccess.ErrInvalid
 	}
 	now := time.Now()
-	create := d.privateStore.CreateInvitation
-	if automatic {
-		create = d.privateStore.CreateAccessInvitation
-	}
-	invite, err := create(now, lifetime)
+	invite, err := d.privateStore.CreateInvitationWithHostAccess(now, lifetime, automatic, allowHostAccess)
 	if err != nil {
 		return "", err
 	}

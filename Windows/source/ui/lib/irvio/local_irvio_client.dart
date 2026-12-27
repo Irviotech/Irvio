@@ -14,16 +14,23 @@ import 'generated/irvio/local/v1/control.pb.dart' as wire;
 import 'irvio_client.dart';
 import 'local_api_transport.dart';
 import 'private_irvio_client.dart';
+import 'split_irvio_client.dart';
+import 'geoip_irvio_client.dart';
 
 const maxLocalApiFrame = 64 * 1024;
 const _apiMajor = 1;
-const _apiMinor = 7;
+const _apiMinor = 10;
 const _maxPendingRequests = 16;
 const _requestTimeout = Duration(seconds: 5);
 const _disconnectTimeout = Duration(seconds: 65);
 const _productOperationTimeout = Duration(seconds: 50);
 
-class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
+class LocalIrvioClient
+    implements
+        IrvioClient,
+        PrivateIrvioClient,
+        SplitIrvioClient,
+        GeoIPIrvioClient {
   LocalIrvioClient._(
     this._transport,
     this._responseTimeout,
@@ -43,6 +50,7 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
   int _nextRequestId = 0;
   int _negotiatedMinor = _apiMinor;
   bool _closed = false;
+  bool _geoIPSupported = false;
   late final IrvioHello _hello;
 
   static Future<LocalIrvioClient> connectTransport(
@@ -75,6 +83,7 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
         productVersion: response.hello.productVersion,
         coreVersion: response.hello.coreVersion,
         privateNetworkSupported: response.hello.privateNetworkSupported,
+        splitTunnelSupported: response.hello.splitTunnelSupported,
       );
       if (client._hello.negotiatedMinor > _apiMinor ||
           client._hello.negotiatedMinor > client._hello.serverMinor) {
@@ -84,6 +93,8 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
         );
       }
       client._negotiatedMinor = client._hello.negotiatedMinor;
+      client._geoIPSupported =
+          client._negotiatedMinor >= 10 && response.hello.geoipUpdateSupported;
       return client;
     } catch (_) {
       await client.close();
@@ -93,6 +104,57 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
 
   @override
   IrvioHello get hello => _hello;
+
+  @override
+  bool get supportsGeoIPUpdate => _geoIPSupported;
+
+  @override
+  Future<wire.GeoIPUpdateState> geoIPUpdate({bool start = false}) async {
+    if (!_geoIPSupported) {
+      throw const IrvioApiException(
+        IrvioErrorCode.unsupported,
+        'Update the IRVIO service to update GeoIP.',
+      );
+    }
+    final response = await _call(
+      start
+          ? wire.Method.METHOD_UPDATE_GEOIP
+          : wire.Method.METHOD_GET_GEOIP_UPDATE,
+    );
+    if (!response.hasGeoipUpdateState()) {
+      throw const IrvioApiException(
+        IrvioErrorCode.protocol,
+        'Invalid GeoIP update response.',
+      );
+    }
+    return response.geoipUpdateState..freeze();
+  }
+
+  @override
+  Future<wire.SplitTunnelState> splitTunnel([
+    wire.SplitTunnelPolicy? policy,
+  ]) async {
+    if (!_hello.supportsSplitTunnel) {
+      throw const IrvioApiException(
+        IrvioErrorCode.unsupported,
+        'Split tunneling requires an updated IRVIO service.',
+      );
+    }
+    final response = await _call(
+      policy == null
+          ? wire.Method.METHOD_GET_SPLIT_TUNNEL
+          : wire.Method.METHOD_SET_SPLIT_TUNNEL,
+      splitTunnelPolicy: policy,
+    );
+    if (!response.hasSplitTunnelState() ||
+        !response.splitTunnelState.hasSaved()) {
+      throw const IrvioApiException(
+        IrvioErrorCode.protocol,
+        'Invalid split tunneling settings.',
+      );
+    }
+    return response.splitTunnelState..freeze();
+  }
 
   @override
   Stream<IrvioStatusEvent> get statusEvents => _statusEvents.stream;
@@ -512,6 +574,7 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
     wire.GetAvailableCountriesRequest? getAvailableCountries,
     wire.GetPrivateStateRequest? getPrivateState,
     wire.PrivateCommand? privateCommand,
+    wire.SplitTunnelPolicy? splitTunnelPolicy,
     Duration? responseTimeout,
   }) async {
     if (_closed) {
@@ -547,6 +610,7 @@ class LocalIrvioClient implements IrvioClient, PrivateIrvioClient {
         getAvailableCountries: getAvailableCountries,
         getPrivateState: getPrivateState,
         privateCommand: privateCommand,
+        splitTunnelPolicy: splitTunnelPolicy,
       ),
     );
     try {

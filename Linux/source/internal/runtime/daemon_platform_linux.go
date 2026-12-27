@@ -195,6 +195,11 @@ func (d *Daemon) closeResources(ctx context.Context) error {
 		d.transport = nil
 	}
 	if d.protection != nil {
+		if d.selected != nil {
+			if err := d.selected.Close(); err != nil {
+				return err
+			}
+		}
 		if d.protection.Snapshot().State.Protected() {
 			if err := d.protection.Disconnect(ctx); err != nil {
 				return err

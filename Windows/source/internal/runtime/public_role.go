@@ -46,10 +46,16 @@ type PublicRoleConfig struct {
 }
 
 type PublicRoleStatus struct {
-	Requested bool
-	IPv4      reachability.Snapshot
-	IPv6      reachability.Snapshot
-	Epoch     uint64
+	published4, published6 reachability.Proof
+	Requested              bool
+	IPv4                   reachability.Snapshot
+	IPv6                   reachability.Snapshot
+	Epoch                  uint64
+}
+
+func (s PublicRoleStatus) advertised(now time.Time) bool {
+	return s.IPv4.Ready(now) && s.IPv4.Proof.Endpoint == s.published4.Endpoint && s.published4.ExpiresAt.After(now) ||
+		s.IPv6.Ready(now) && s.IPv6.Proof.Endpoint == s.published6.Endpoint && s.published6.ExpiresAt.After(now)
 }
 
 type publicRole struct {
@@ -315,24 +321,30 @@ func (r *publicRole) publish(_ context.Context, family irviov1.ReachabilityFamil
 		r.mu.Unlock()
 		return ErrClosed
 	}
-	if proof == nil {
-		delete(r.proofs, family)
-	} else {
-		if proof.Endpoint.PublicEpoch != r.epoch {
-			r.mu.Unlock()
-			return reachability.ErrStaleGeneration
-		}
-		r.proofs[family] = *proof
+	if proof != nil && proof.Endpoint.PublicEpoch != r.epoch {
+		r.mu.Unlock()
+		return reachability.ErrStaleGeneration
 	}
 	controller := r.controllers[family]
-	proofs := make([]reachability.Proof, 0, len(r.proofs))
-	for _, current := range r.proofs {
-		proofs = append(proofs, current)
+	next := make(map[irviov1.ReachabilityFamily]reachability.Proof, len(r.proofs)+1)
+	for key, current := range r.proofs {
+		if key != family && current.ExpiresAt.After(time.Now()) {
+			next[key] = current
+		}
 	}
-	r.mu.Unlock()
+	if proof != nil {
+		next[family] = *proof
+	}
+	proofs := make([]reachability.Proof, 0, len(next))
+	for _, v := range next {
+		proofs = append(proofs, v)
+	}
 	if err := r.node.UpdatePublicReachability(proofs); err != nil {
+		r.mu.Unlock()
 		return err
 	}
+	r.proofs = next
+	r.mu.Unlock()
 	r.notifyObserver()
 	if proof == nil {
 		var reason error
@@ -459,7 +471,7 @@ func (r *publicRole) Status() PublicRoleStatus {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	status := PublicRoleStatus{Requested: r.config.Requested, Epoch: r.epoch}
+	status := PublicRoleStatus{Requested: r.config.Requested, Epoch: r.epoch, published4: r.proofs[irviov1.ReachabilityFamily_REACHABILITY_FAMILY_IPV4], published6: r.proofs[irviov1.ReachabilityFamily_REACHABILITY_FAMILY_IPV6]}
 	if controller := r.controllers[irviov1.ReachabilityFamily_REACHABILITY_FAMILY_IPV4]; controller != nil {
 		status.IPv4 = controller.Snapshot()
 	}

@@ -53,6 +53,9 @@ var _ SessionPromoter = (*stagedWindowsExitUpstream)(nil)
 var _ SessionAWGKeyRotator = (*stagedWindowsExitUpstream)(nil)
 
 func (p *windowsExitDataPlane) Install(ctx context.Context, r InstallRequest) (io.Closer, error) {
+	if _, err := r.BSEProfile.resolve(awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE}); err != nil {
+		return nil, err
+	}
 	if ctx == nil || r.LocalPeer != p.config.LocalPeer || r.RemotePeer == "" || r.RemotePeer == r.LocalPeer ||
 		r.Transport == nil || r.ICE == nil || r.RemoteAWGKey == (awg.Key{}) || r.RemoteAWGKeyEpoch == 0 ||
 		r.SelectedEndpoint.RemotePeer != r.RemotePeer || r.SelectedEndpoint.NetworkGeneration != r.Transport.ID() ||
@@ -148,7 +151,7 @@ func (s *stagedWindowsExitUpstream) Promote(ctx context.Context) error {
 	if err := addresses.AddAddresses(leaseAddresses(r.Lease)); err != nil {
 		return fail(err)
 	}
-	if err := p.active.AddUpstream(ctx, r.Lease, windowsOwnBinding(r), r.SelectedEndpoint, r.TunnelControlEndpoint); err != nil {
+	if err := p.active.addUpstreamProfile(ctx, r.Lease, windowsOwnBinding(r), r.SelectedEndpoint, r.BSEProfile, r.TunnelControlEndpoint); err != nil {
 		return fail(err)
 	}
 	if err := p.active.transport.TriggerHandshake(r.RemoteAWGKey); err != nil {

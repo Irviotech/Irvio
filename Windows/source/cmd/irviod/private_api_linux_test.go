@@ -46,9 +46,13 @@ func TestDesktopPrivateAPIOverUnixSocketAndPaging(t *testing.T) {
 	if !client.SupportsPrivateNetwork() {
 		t.Fatal("capability missing")
 	}
-	created, err := client.PrivateCommand(context.Background(), &localv1.PrivateCommand{Action: localv1.PrivateAction_PRIVATE_ACTION_CREATE_INVITATION, LifetimeSeconds: 3600})
+	created, err := client.PrivateCommand(context.Background(), &localv1.PrivateCommand{Action: localv1.PrivateAction_PRIVATE_ACTION_CREATE_INVITATION, LifetimeSeconds: 3600, AllowHostAccess: true})
 	if err != nil || !strings.HasPrefix(created.GetInvitationLink(), privateaccess.InvitationPrefix) {
 		t.Fatalf("creation: %v", err)
+	}
+	stored, err := d.privateStore.Snapshot()
+	if err != nil || len(stored.Invitations) != 1 || !stored.Invitations[0].AllowHostAccess {
+		t.Fatal("Local API lost invitation host permission", err)
 	}
 	locator := [32]byte{9}
 	for i := 0; i < 40; i++ {

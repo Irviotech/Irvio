@@ -24,6 +24,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 
+	"github.com/Irviodotnet/Irvio/internal/awg"
 	"github.com/Irviodotnet/Irvio/internal/exitselector"
 	"github.com/Irviodotnet/Irvio/internal/localapi"
 	"github.com/Irviodotnet/Irvio/internal/productbootstrap"
@@ -119,8 +120,8 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 	publicPort4 := flag.Int("public-control-port4", 0, "advertised external IPv4 TCP control port (0 uses listener port)")
 	publicPort6 := flag.Int("public-control-port6", 0, "advertised external IPv6 TCP control port (0 uses listener port)")
 	publicProofTTL := flag.Duration("public-proof-ttl", 5*time.Minute, "public reachability proof lifetime")
-	publicReverifyLead := flag.Duration("public-reverify-lead", time.Minute, "public proof renewal lead time")
-	publicRetry := flag.Duration("public-retry", time.Minute, "failed public verification retry delay")
+	publicReverifyLead := flag.Duration("public-reverify-lead", 2*time.Minute, "public proof renewal lead time")
+	publicRetry := flag.Duration("public-retry", 30*time.Second, "failed public verification retry ceiling")
 	allowTestPublicIP := flag.Bool("allow-test-public-ip", false, "LAB ONLY: permit private/documentation addresses in reachability proofs")
 	flag.Var(&verifierValues, "reachability-verifier", "literal-IP verifier /p2p multiaddr; repeat 2-3 times")
 	m12Enabled := flag.Bool("rendezvous-v1", false, "use Rendezvous v1 discovery and signed brokered session establishment")
@@ -134,6 +135,10 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 	localAPIGroup := flag.String("local-api-group", "irvio", "authorized service group for a root-owned Local API socket")
 
 	production := flag.Bool("runtime", false, "enable the production M0-M10 transport runtime")
+	bse2 := flag.Bool("bse2", buildDefaultBSE, "LAB ONLY: require BSE/2 IPv4 data plane (product role, or runtime with --rendezvous-v1)")
+	bseCapacity := flag.Uint64("bse2-capacity", 0, "LAB ONLY: fixed-capacity budget override in bytes/second; default is automatic traffic-funded overhead")
+	bseMTU := flag.Int("bse2-outer-mtu", 1400, "LAB ONLY: BSE IPv4 outer packet limit, not the TUN MTU")
+	bseScheduler := flag.Bool("bse2-controlled-scheduler", false, "LAB ONLY: bounded active/bulk scheduling on a controlled egress; no idle cover")
 	connectCountry := flag.String("connect", "", "enable production runtime and connect to this explicit country")
 	udpPort := flag.Int("udp-port", 0, "preferred Irvio UDP port (0 selects an ephemeral port)")
 	stun4 := flag.String("stun4", "", "literal IPv4 STUN endpoint")
@@ -152,6 +157,12 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 	flag.Var(&exitTUNValues, "exit-tun-address", "Exit hydra0 address prefix; may be repeated")
 	flag.Var(&managementValues, "exit-management-prefix", "Exit-local destination to isolate; may be repeated")
 	flag.Parse()
+	bseTuning := false
+	flag.Visit(func(value *flag.Flag) {
+		if value.Name == "bse2-capacity" || value.Name == "bse2-outer-mtu" || value.Name == "bse2-controlled-scheduler" {
+			bseTuning = true
+		}
+	})
 	if *maintenanceRemoveProfile {
 		if flag.NFlag() != 1 || flag.NArg() != 0 {
 			return fmt.Errorf("--maintenance-remove-profile cannot be combined with other options")
@@ -189,7 +200,7 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 		allowed := map[string]bool{"role": true, "bootstrap": true, "data-dir": true,
 			"local-api-socket": true, "local-api-group": true, "allow-test-public-ip": true,
 			"geoip-db": true, "public-proof-ttl": true, "public-reverify-lead": true,
-			"public-retry": true}
+			"public-retry": true, "bse2": true, "bse2-capacity": true, "bse2-outer-mtu": true, "bse2-controlled-scheduler": true}
 		var unsupported string
 		flag.Visit(func(value *flag.Flag) {
 			if !allowed[value.Name] && unsupported == "" {
@@ -202,7 +213,16 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 		if *publicProofTTL <= 0 || *publicReverifyLead <= 0 || *publicReverifyLead >= *publicProofTTL || *publicRetry <= 0 {
 			return fmt.Errorf("invalid M11 reachability timing override")
 		}
-		return runProduct(productOptions{role: role, dataDir: *dataDir, bootstrap: bootstraps,
+		experimental, err := newProductBSE(*bse2, bseTuning, *bseCapacity, *bseMTU)
+		if err != nil {
+			return err
+		}
+		if *bseScheduler {
+			if err := enableControlledBSEScheduler(experimental); err != nil {
+				return err
+			}
+		}
+		return runProduct(productOptions{role: role, dataDir: *dataDir, bootstrap: bootstraps, experimentalBSE: experimental,
 			apiSocket: *localAPISocket, apiGroup: *localAPIGroup, allowTest: *allowTestPublicIP,
 			geoipDB: *geoIPDatabase, publicProofTTL: *publicProofTTL,
 			publicReverify: *publicReverifyLead, publicRetry: *publicRetry,
@@ -261,6 +281,19 @@ func run(logger *slog.Logger, logStore *localapi.LogStore) (runErr error) {
 			return err
 		}
 		productionConfig, targets = config, parsedTargets
+	}
+	if err := configureExperimentalBSE(productionConfig, *m12Enabled, *bse2, bseTuning, *bseCapacity, *bseMTU); err != nil {
+		return err
+	}
+	if *bseScheduler {
+		if productionConfig == nil {
+			return fmt.Errorf("controlled BSE scheduler requires a runtime")
+		}
+		profile := &awg.Config{Obfuscation: productionConfig.Obfuscation, BSE: productionConfig.BSE}
+		if err := enableControlledBSEScheduler(profile); err != nil {
+			return err
+		}
+		productionConfig.BSE = profile.BSE
 	}
 	if *localAPISocket != "" && productionConfig == nil {
 		return fmt.Errorf("--local-api-socket requires --runtime or --connect")

@@ -10,6 +10,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -42,7 +43,16 @@ func (p *ClientDataPlane) configureRoutes(ctx context.Context, owner tunnel.Devi
 		return nil, nil, localPromotionFailure("derive_session_routes", err)
 	}
 	routeConfig.TunnelControl = append([]netip.Prefix(nil), request.TunnelControl...)
-	return configureSessionRoutes(ctx, routeConfig, request.BeforeUserRoutes)
+	routeConfig.SelectedOnly = request.SelectedRouting != nil
+	routes, control, err := configureSessionRoutes(ctx, routeConfig, request.BeforeUserRoutes)
+	if err != nil || request.SelectedRouting == nil {
+		return routes, control, err
+	}
+	selected, err := activateSelectedRoutes(ctx, request.SelectedRouting, routes, request)
+	if err != nil {
+		return nil, nil, errors.Join(err, closeOptional(control), routes.Close())
+	}
+	return &selectedRouteLease{selected: selected, routes: routes}, control, nil
 }
 
 func clientRouteConfig(generation *transportgen.Generation, owner tunnel.DeviceOwner, lease tunnellease.Lease, mark uint32, bypass []netip.Prefix) (linuxroute.Config, error) {
@@ -140,7 +150,23 @@ func (p *ClientDataPlane) ReconcileNetwork(_ context.Context, state networkstate
 	if p.current == nil || p.current.routing == nil {
 		return nil
 	}
-	return p.current.routing.(*linuxroute.Manager).ReconcileWAN(ipv4, ipv6)
+	routing, ok := p.current.routing.(interface {
+		ReconcileWAN(linuxroute.WANPath, linuxroute.WANPath) error
+	})
+	if !ok {
+		return ErrInvalidState
+	}
+	return routing.ReconcileWAN(ipv4, ipv6)
+}
+
+func (r *selectedRouteLease) ReconcileWAN(ipv4, ipv6 linuxroute.WANPath) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	routes, ok := r.routes.(*linuxroute.Manager)
+	if !ok || routes == nil {
+		return ErrClosed
+	}
+	return routes.ReconcileWAN(ipv4, ipv6)
 }
 
 func configureSessionRoutes(ctx context.Context, full linuxroute.Config, before func(context.Context) (io.Closer, error)) (*linuxroute.Manager, io.Closer, error) {

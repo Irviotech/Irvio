@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"sync"
 
@@ -53,15 +54,20 @@ var expectedRuleLabels = []string{
 }
 
 // NFTBackend persists policy in the network namespace until explicit Remove.
-type NFTBackend struct{}
+type NFTBackend struct{ SelectedDestinations []netip.Addr }
 
-func (NFTBackend) Ensure(ctx context.Context, policy Policy) (Installation, EnsureResult, error) {
+func (backend NFTBackend) Ensure(ctx context.Context, policy Policy) (Installation, EnsureResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, 0, ErrInvalidConfig
 	}
 	policy, err := normalizePolicy(policy)
 	if err != nil {
 		return nil, 0, err
+	}
+	if policy.SelectedOnly {
+		if err := ensureSelectedGuard(policy, backend.SelectedDestinations); err != nil {
+			return nil, 0, err
+		}
 	}
 	existing, err := findTable(policy.TableName)
 	if err != nil {
@@ -194,9 +200,15 @@ func (i *nftInstallation) Snapshot(ctx context.Context) (KernelSnapshot, error) 
 	if err != nil {
 		return KernelSnapshot{}, err
 	}
+	modeMatches := slices.Contains(labels, "accept-unselected") == i.policy.SelectedOnly
+	if i.policy.SelectedOnly {
+		if _, err := readSelectedGuard(i.policy); err != nil {
+			return KernelSnapshot{}, err
+		}
+	}
 	return KernelSnapshot{
 		TableName: table.Name, Version: PolicyVersion, Installed: true,
-		Complete: labelsComplete(labels) && setsComplete && sourceValidationEnabled, Counters: counters,
+		Complete: labelsComplete(labels) && setsComplete && sourceValidationEnabled && modeMatches, Counters: counters,
 		SourceValidationEnabled: sourceValidationEnabled,
 	}, nil
 }
@@ -217,6 +229,11 @@ func (i *nftInstallation) Reconcile(ctx context.Context) error {
 }
 
 func (i *nftInstallation) reconcile() error {
+	if i.policy.SelectedOnly {
+		if _, err := readSelectedGuard(i.policy); err != nil {
+			return err
+		}
+	}
 	table, err := findTable(i.policy.TableName)
 	if err != nil || table == nil {
 		return errors.Join(ErrNotProtected, err)
@@ -309,6 +326,9 @@ func (i *nftInstallation) Remove(ctx context.Context) error {
 		return err
 	}
 	if table == nil {
+		if err := removeSelectedGuard(i.policy); err != nil {
+			return err
+		}
 		if err := writeSourceValidation(i.sourceValidationPrevious); err != nil {
 			return err
 		}
@@ -334,6 +354,9 @@ func (i *nftInstallation) Remove(ctx context.Context) error {
 	if err := conn.Flush(); err != nil && !errors.Is(err, unix.ENOENT) {
 		_ = writeSourceValidation(true)
 		return fmt.Errorf("remove Irvio protection: %w", err)
+	}
+	if err := removeSelectedGuard(i.policy); err != nil {
+		return err
 	}
 	i.removed = true
 	return nil
@@ -435,6 +458,13 @@ func labelsComplete(labels []string) bool {
 		return false
 	}
 	copyExpected := append([]string(nil), expectedRuleLabels...)
+	if slices.Contains(labels, "accept-unselected") {
+		for index, label := range copyExpected {
+			if label == "drop-ordinary" {
+				copyExpected[index] = "accept-unselected"
+			}
+		}
+	}
 	slices.Sort(copyLabels)
 	slices.Sort(copyExpected)
 	return slices.Equal(copyLabels, copyExpected)
@@ -591,7 +621,11 @@ func buildRules(policy Policy, table *nftables.Table, chain *nftables.Chain, set
 		&expr.Cmp{Op: expr.CmpOpNeq, Register: 1, Data: binaryutil.NativeEndian.PutUint32(policy.TunnelControlMark)}, trafficstats.Reference())
 	rules = append(rules, add("account-user-upload", account...),
 		add("accept-tunnel", append(ifaceMatch(expr.MetaKeyOIFNAME, policy.TUNName), &expr.Verdict{Kind: expr.VerdictAccept})...))
-	rules = append(rules, add("drop-ordinary", &expr.Verdict{Kind: expr.VerdictDrop}))
+	if policy.SelectedOnly {
+		rules = append(rules, add("accept-unselected", &expr.Verdict{Kind: expr.VerdictAccept}))
+	} else {
+		rules = append(rules, add("drop-ordinary", &expr.Verdict{Kind: expr.VerdictDrop}))
+	}
 	return rules
 }
 

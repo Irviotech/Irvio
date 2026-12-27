@@ -429,6 +429,11 @@ func (d *Daemon) closeWindowsParticipation(ctx context.Context) error {
 			return err
 		}
 	}
+	if d.selected != nil {
+		if err := d.selected.Close(); err != nil {
+			return err
+		}
+	}
 	if d.underlayChallenge != nil {
 		if err := d.underlayChallenge.Close(); err != nil {
 			return err

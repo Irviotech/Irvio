@@ -38,15 +38,18 @@ type operation struct {
 }
 
 type operationResult struct {
-	kind       operationKind
-	token      uint64
-	selection  Selection
-	candidate  *CandidateEvaluation
-	connection Connection
-	outcome    ConnectOutcome
-	err        error
-	duration   time.Duration
-	event      EventType
+	partial                bool
+	observed               []peer.ID
+	localCandidateRejected bool
+	kind                   operationKind
+	token                  uint64
+	selection              Selection
+	candidate              *CandidateEvaluation
+	connection             Connection
+	outcome                ConnectOutcome
+	err                    error
+	duration               time.Duration
+	event                  EventType
 }
 
 type connectorResponse struct {
@@ -237,6 +240,7 @@ func (s *Selector) run() {
 	suppress := newSuppressions(s.config.SuppressionLimit)
 	routeSuppress := newRouteSuppressions(s.config.SuppressionLimit)
 	var active, reserve, cold *CandidateEvaluation
+	reserveGeneration := underlay.NetworkGeneration
 	var failedActive *CandidateEvaluation
 	var activeConnection Connection
 	var activeVersion uint64
@@ -372,6 +376,7 @@ func (s *Selector) run() {
 				return
 			}
 			s.metrics.batch(len(batch.Candidates))
+			evaluationConfig.Now = s.config.Clock.Now()
 			selection, err := evaluateBatch(ctx, batch, s.config.Probe, evaluationConfig, evaluationHooks{
 				started: func(candidate Candidate) {
 					s.metrics.probeStart()
@@ -382,7 +387,14 @@ func (s *Selector) run() {
 					s.sendResult(operationResult{kind: kind, token: token, candidate: &CandidateEvaluation{Candidate: candidate, Probe: result}, event: EventCandidateProbeCompleted})
 				},
 			})
-			s.sendResult(operationResult{kind: kind, token: token, selection: selection, err: err})
+			var observed []peer.ID
+			if err == nil && batch.Partial && kind == operationRefresh {
+				observed = append(observed, batch.RejectedPeerIDs...)
+				for _, c := range batch.Candidates {
+					observed = append(observed, c.PeerID)
+				}
+			}
+			s.sendResult(operationResult{kind: kind, token: token, selection: selection, partial: batch.Partial, observed: observed, err: err})
 		}()
 	}
 	launchConnect := func(kind operationKind, candidate *CandidateEvaluation, budget time.Duration) {
@@ -408,7 +420,7 @@ func (s *Selector) run() {
 			publish(EventColdConnectStarted, candidate, OutcomeUnknown, 0)
 		}
 		if validateCandidateTarget(candidate.Candidate, target, s.config.LocalPeer, s.config.Clock.Now()) != nil {
-			s.sendResult(operationResult{kind: kind, token: token, candidate: cloneEvaluation(candidate), outcome: OutcomeUnavailable, err: ErrInvalidCandidate})
+			s.sendResult(operationResult{kind: kind, token: token, candidate: cloneEvaluation(candidate), outcome: OutcomeUnavailable, err: ErrInvalidCandidate, localCandidateRejected: true})
 			return
 		}
 		go s.runConnect(ctx, cancel, token, kind, candidate, budget, started)
@@ -548,7 +560,11 @@ func (s *Selector) run() {
 					} else if resume.candidate != nil && (resume.kind == operationConnectInitial || resume.kind == operationConnectReserve || resume.kind == operationConnectCold) {
 						candidate, kind := resume.candidate, resume.kind
 						resume = operation{}
-						launchConnect(kind, candidate, s.config.FastConnectTimeout)
+						budget := s.config.FastConnectTimeout
+						if kind == operationConnectInitial {
+							budget = s.config.InitialConnectTimeout
+						}
+						launchConnect(kind, candidate, budget)
 					} else {
 						resume = operation{}
 						launchSelection(operationInitialSelection)
@@ -668,13 +684,41 @@ func (s *Selector) run() {
 					continue
 				}
 				if !providerAvailable {
+					providerAvailable = true
+					update(state)
 					publish(EventProviderRecovered, active, OutcomeConnected, 0)
 				}
 				providerAvailable = true
 				publish(EventCandidateBatchReceived, result.selection.Active, OutcomeUnknown, 0)
 				if result.kind == operationRefresh && active != nil {
-					reserve = cloneEvaluation(result.selection.Active)
-					cold = cloneEvaluation(result.selection.Reserve)
+					previous := [2]*CandidateEvaluation{reserve, cold}
+					reserve, cold = cloneEvaluation(result.selection.Active), cloneEvaluation(result.selection.Reserve)
+					if result.partial && reserveGeneration == underlay.NetworkGeneration && cold == nil {
+						now := s.config.Clock.Now()
+						blocked, routes := suppress.epochs(now), routeSuppress.epochs(now)
+						seen := map[peer.ID]bool{active.Candidate.PeerID: true}
+						for _, id := range result.observed {
+							seen[id] = true
+						}
+						for _, old := range previous {
+							if old == nil {
+								continue
+							}
+							c := old.Candidate
+							_, routeBlocked := routes[c.PeerID][c.SignalingRouteEpoch]
+							if seen[c.PeerID] || blocked[c.PeerID] == c.NetworkEpoch || routeBlocked || validateCandidateTarget(c, target, s.config.LocalPeer, now) != nil {
+								continue
+							}
+							seen[c.PeerID] = true
+							if reserve == nil {
+								reserve = old
+							} else {
+								cold = old
+								break
+							}
+						}
+					}
+					reserveGeneration = underlay.NetworkGeneration
 					update(StateConnected)
 					publish(EventBackgroundRefreshCompleted, reserve, OutcomeUnknown, 0)
 					scheduleRefresh(randomRefresh())
@@ -686,8 +730,9 @@ func (s *Selector) run() {
 					scheduleRefresh(s.config.ProviderRetry)
 					continue
 				}
+				reserveGeneration = underlay.NetworkGeneration
 				reserve, cold = cloneEvaluation(result.selection.Reserve), cloneEvaluation(result.selection.Cold)
-				launchConnect(operationConnectInitial, result.selection.Active, s.config.FastConnectTimeout)
+				launchConnect(operationConnectInitial, result.selection.Active, s.config.InitialConnectTimeout)
 				continue
 			}
 
@@ -768,7 +813,7 @@ func (s *Selector) run() {
 			}
 			if result.kind == operationConnectRecovery {
 				publish(EventSamePeerRecoveryExpired, active, result.outcome, result.duration)
-				if active != nil && result.outcome != OutcomeBusy {
+				if active != nil && result.outcome != OutcomeBusy && result.outcome != OutcomeCandidateStale && !result.localCandidateRejected {
 					if result.outcome == OutcomeRouteFailed {
 						routeSuppress.add(active.Candidate, s.config.Clock.Now().Add(s.config.AvoidDuration))
 					} else {
@@ -786,7 +831,7 @@ func (s *Selector) run() {
 				startFallback()
 				continue
 			}
-			if result.outcome != OutcomeBusy && result.candidate != nil {
+			if result.outcome != OutcomeBusy && result.outcome != OutcomeCandidateStale && result.candidate != nil && !result.localCandidateRejected {
 				if result.outcome == OutcomeRouteFailed {
 					routeSuppress.add(result.candidate.Candidate, s.config.Clock.Now().Add(s.config.AvoidDuration))
 				} else {

@@ -20,6 +20,7 @@ const (
 
 // Policy protects new physical interfaces without needing interface-specific rewrites.
 type Policy struct {
+	SelectedOnly      bool
 	TableName         string
 	TUNName           string
 	BypassMark        uint32

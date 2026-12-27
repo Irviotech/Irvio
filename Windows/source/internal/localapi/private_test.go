@@ -93,6 +93,12 @@ func TestPrivateAPINegotiationAndStrictDispatch(t *testing.T) {
 
 func TestPrivateCommandValidation(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
+		command := &localv1.PrivateCommand{Action: localv1.PrivateAction_PRIVATE_ACTION_CREATE_INVITATION, LifetimeSeconds: 3600, AutoApprove: true, AllowHostAccess: enabled}
+		if err := ValidatePrivateCommand(command); err != nil {
+			t.Fatal("invitation host access rejected", err)
+		}
+	}
+	for _, enabled := range []bool{false, true} {
 		if err := ValidatePrivateCommand(&localv1.PrivateCommand{Action: localv1.PrivateAction_PRIVATE_ACTION_SET_PERSISTENT_HOSTING, Hosting: enabled}); err != nil {
 			t.Fatal(err)
 		}

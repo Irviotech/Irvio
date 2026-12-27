@@ -91,7 +91,7 @@ func uniqueJSON(decoder *json.Decoder, depth int) error {
 func schemaKey(name string) bool {
 	switch name {
 	case "version", "host_peer_id", "locator", "revision", "targets", "members", "invitations", "enrollments", "link",
-		"peer_id", "name", "allowed", "id", "secret", "created_at", "expires_at", "client", "state", "auto_approve":
+		"peer_id", "name", "allowed", "id", "secret", "created_at", "expires_at", "client", "state", "auto_approve", "allow_host_access":
 		return true
 	}
 	return false

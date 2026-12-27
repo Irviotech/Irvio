@@ -180,15 +180,16 @@ class _PrivateConnectionSettingsState extends State<PrivateConnectionSettings> {
                       : (peer) => setState(() => _selected = peer),
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton(
-                  key: const Key('private-delete-connection'),
-                  onPressed: blocked || selected == null
-                      ? null
-                      : () => _delete(selected),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton(
+                    key: const Key('private-delete-connection'),
+                    onPressed: blocked || selected == null
+                        ? null
+                        : () => _delete(selected),
+                    style: destructiveOutline(context),
+                    child: Text(context.l10n.text('privateDeleteConnection')),
                   ),
-                  child: Text(context.l10n.text('privateDeleteConnection')),
                 ),
               ],
               if (model.error != null)

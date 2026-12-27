@@ -22,6 +22,8 @@ type routeFileJournal struct {
 	lock *os.File
 }
 
+const maxRouteJournalBytes = 256 << 10
+
 func openRouteJournal(path string) (*routeFileJournal, error) {
 	d, err := winfile.OpenDirectory(path, true)
 	if err != nil {
@@ -45,12 +47,12 @@ func (j *routeFileJournal) Read() (routeRecord, error) {
 	if err != nil {
 		return routeRecord{}, err
 	}
-	b, err := io.ReadAll(io.LimitReader(f, 16385))
+	b, err := io.ReadAll(io.LimitReader(f, maxRouteJournalBytes+1))
 	err = errors.Join(err, f.Close())
 	if err != nil {
 		return routeRecord{}, err
 	}
-	if len(b) > 16384 {
+	if len(b) > maxRouteJournalBytes {
 		return routeRecord{}, fmt.Errorf("route journal too large")
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
@@ -72,6 +74,9 @@ func (j *routeFileJournal) Write(r routeRecord) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
+	}
+	if len(b) > maxRouteJournalBytes {
+		return fmt.Errorf("route journal too large")
 	}
 	return j.dir.WriteAtomic("routes-state.json", b, true)
 }

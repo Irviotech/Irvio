@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/Irviodotnet/Irvio/internal/tunnellease"
 )
@@ -114,8 +115,20 @@ func (r *LeaseResources) RenewLease(ctx context.Context, previous, renewed tunne
 	if err := r.backend.Renew(resource.handle, renewed); err != nil {
 		return err
 	}
+	r.packetMu.Lock()
 	resource.value = renewed
+	r.packetMu.Unlock()
 	return nil
+}
+
+func (r *LeaseResources) HostAccess(source netip.Addr, allow func(tunnellease.Lease) bool) bool {
+	if allow == nil {
+		return false
+	}
+	r.packetMu.RLock()
+	defer r.packetMu.RUnlock()
+	resource := r.bySource[source]
+	return !r.closed && resource != nil && resource.active && resource.value.ValidUntil.After(time.Now()) && allow(resource.value)
 }
 
 func (r *LeaseResources) RevokeLease(ctx context.Context, value tunnellease.Lease, _ tunnellease.RevocationReason) error {

@@ -103,6 +103,9 @@ func SealReceipt(privateKey crypto.PrivKey, receipt Receipt, now time.Time) (Sig
 }
 
 func VerifyReceipt(signed []byte, expectedServer peer.ID, now time.Time) (SignedReceipt, error) {
+	return verifyReceipt(signed, expectedServer, now, false)
+}
+func verifyReceipt(signed []byte, expectedServer peer.ID, now time.Time, allowExpired bool) (SignedReceipt, error) {
 	if len(signed) == 0 || len(signed) > MaxReceiptSize || expectedServer == "" {
 		return SignedReceipt{}, fmt.Errorf("%w: receipt envelope", ErrInvalid)
 	}
@@ -125,7 +128,7 @@ func VerifyReceipt(signed []byte, expectedServer peer.ID, now time.Time) (Signed
 	if receipt.ServerPeer != signer {
 		return SignedReceipt{}, fmt.Errorf("%w: receipt server", ErrWrongPeer)
 	}
-	if err := validateReceipt(receipt, now); err != nil {
+	if err := validateReceipt(receipt, now); err != nil && !(allowExpired && err == errCandidateExpired) {
 		return SignedReceipt{}, err
 	}
 	return SignedReceipt{
@@ -136,6 +139,9 @@ func VerifyReceipt(signed []byte, expectedServer peer.ID, now time.Time) (Signed
 
 // VerifyReceiptAny authenticates the signer; callers must still verify allowed owner routes.
 func VerifyReceiptAny(signed []byte, now time.Time) (SignedReceipt, error) {
+	return verifyReceiptAny(signed, now, false)
+}
+func verifyReceiptAny(signed []byte, now time.Time, allowExpired bool) (SignedReceipt, error) {
 	if len(signed) == 0 || len(signed) > MaxReceiptSize {
 		return SignedReceipt{}, fmt.Errorf("%w: receipt envelope", ErrInvalid)
 	}
@@ -147,7 +153,7 @@ func VerifyReceiptAny(signed []byte, now time.Time) (SignedReceipt, error) {
 	if err != nil {
 		return SignedReceipt{}, fmt.Errorf("%w: receipt signer", ErrWrongPeer)
 	}
-	return VerifyReceipt(signed, server, now)
+	return verifyReceipt(signed, server, now, allowExpired)
 }
 
 func validateReceipt(value Receipt, now time.Time) error {
@@ -158,7 +164,7 @@ func validateReceipt(value Receipt, now time.Time) error {
 		value.ObservedFamily != addressFamily(value.ObservedIP) ||
 		value.IssuedAt.Unix() <= 0 || !value.ExpiresAt.After(value.IssuedAt) ||
 		value.ExpiresAt.Sub(value.IssuedAt) > 10*time.Minute ||
-		value.IssuedAt.After(now.Add(5*time.Minute)) || !value.ExpiresAt.After(now) ||
+		value.IssuedAt.After(now.Add(5*time.Minute)) ||
 		len(value.ServerPublicProof) > 1024 {
 		return fmt.Errorf("%w: registration receipt", ErrInvalid)
 	}
@@ -167,6 +173,9 @@ func validateReceipt(value Receipt, now time.Time) error {
 	}
 	if value.Country.State == CountryObserved && len(value.Country.Country) != 2 {
 		return fmt.Errorf("%w: observed country", ErrInvalid)
+	}
+	if !value.ExpiresAt.After(now) {
+		return errCandidateExpired
 	}
 	return nil
 }

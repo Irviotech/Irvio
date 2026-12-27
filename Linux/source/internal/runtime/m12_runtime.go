@@ -248,7 +248,7 @@ func (r *m12Runtime) run() {
 
 func (r *m12Runtime) reconcileService() {
 	status := r.public.Status()
-	verified := status.IPv4.Ready(time.Now()) || status.IPv6.Ready(time.Now())
+	verified := status.advertised(time.Now())
 	r.mu.Lock()
 	service := r.service
 	registry := r.registry
@@ -308,7 +308,7 @@ func (r *m12Runtime) ArmExit(handler rendezvous.IncomingSignalHandler) error {
 
 func (r *m12Runtime) reconcileExit() {
 	status := r.public.Status()
-	if !status.IPv4.Ready(time.Now()) && !status.IPv6.Ready(time.Now()) {
+	if !status.advertised(time.Now()) {
 		return
 	}
 	r.mu.Lock()
@@ -347,11 +347,10 @@ func (r *m12Runtime) startService() (_ error) {
 	}
 	var resolver rendezvous.CountryResolver = rendezvous.UnknownCountryResolver{Reason: rendezvous.ErrCountryDegraded}
 	if r.config.GeoIPDatabase != "" {
-		opened, openErr := rendezvous.OpenMMDB(r.config.GeoIPDatabase)
+		opened, openErr := rendezvous.OpenReloadableMMDB(r.config.GeoIPDatabase)
+		resolver = opened
 		if openErr != nil {
 			r.logger.Warn("RENDEZVOUS_GEOIP_DEGRADED", "reason", openErr)
-		} else {
-			resolver = opened
 		}
 	} else {
 		r.logger.Warn("RENDEZVOUS_GEOIP_DEGRADED", "reason", "no local MMDB configured")

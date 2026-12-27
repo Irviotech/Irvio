@@ -23,7 +23,7 @@ import (
 var ErrConflict = errors.New("WFP object is not owned by this policy")
 var ErrNotInstalled = errors.New("WFP policy is not installed")
 
-const maxRules = 512
+const maxRules = 16384
 
 const filterEnumerationBatch = 64
 const enumIncludeBootTimeAndDisabled = 0x08 | 0x10

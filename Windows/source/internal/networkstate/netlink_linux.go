@@ -41,14 +41,14 @@ func (linuxScanner) Scan(context.Context) (Snapshot, error) {
 				continue
 			}
 			if len(route.MultiPath) == 0 {
-				routes = append(routes, Route{Family: family.irvio, Table: route.Table, Priority: route.Priority, LinkIndex: route.LinkIndex, Gateway: canonicalIP(route.Gw, family.irvio), PreferredSource: canonicalIP(route.Src, family.irvio)})
+				routes = append(routes, Route{Family: family.irvio, Table: route.Table, Priority: route.Priority, LinkIndex: route.LinkIndex, MTU: route.MTU, Gateway: canonicalIP(route.Gw, family.irvio), PreferredSource: canonicalIP(route.Src, family.irvio)})
 				continue
 			}
 			for _, hop := range route.MultiPath {
 				if hop == nil {
 					continue
 				}
-				routes = append(routes, Route{Family: family.irvio, Table: route.Table, Priority: route.Priority, LinkIndex: hop.LinkIndex, Gateway: canonicalIP(hop.Gw, family.irvio), PreferredSource: canonicalIP(route.Src, family.irvio)})
+				routes = append(routes, Route{Family: family.irvio, Table: route.Table, Priority: route.Priority, LinkIndex: hop.LinkIndex, MTU: route.MTU, Gateway: canonicalIP(hop.Gw, family.irvio), PreferredSource: canonicalIP(route.Src, family.irvio)})
 			}
 		}
 	}

@@ -275,6 +275,7 @@ type SessionOffer struct {
 	RequestIpv4              bool                   `protobuf:"varint,7,opt,name=request_ipv4,json=requestIpv4,proto3" json:"request_ipv4,omitempty"`
 	RequestIpv6              bool                   `protobuf:"varint,8,opt,name=request_ipv6,json=requestIpv6,proto3" json:"request_ipv6,omitempty"`
 	ClientSignedAnnouncement []byte                 `protobuf:"bytes,9,opt,name=client_signed_announcement,json=clientSignedAnnouncement,proto3" json:"client_signed_announcement,omitempty"`
+	BseProfile               *BSEProfileOffer       `protobuf:"bytes,10,opt,name=bse_profile,json=bseProfile,proto3" json:"bse_profile,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -372,6 +373,13 @@ func (x *SessionOffer) GetClientSignedAnnouncement() []byte {
 	return nil
 }
 
+func (x *SessionOffer) GetBseProfile() *BSEProfileOffer {
+	if x != nil {
+		return x.BseProfile
+	}
+	return nil
+}
+
 type SessionAnswer struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	OfferHash              []byte                 `protobuf:"bytes,1,opt,name=offer_hash,json=offerHash,proto3" json:"offer_hash,omitempty"`
@@ -381,6 +389,7 @@ type SessionAnswer struct {
 	ExitControlPort        uint32                 `protobuf:"varint,5,opt,name=exit_control_port,json=exitControlPort,proto3" json:"exit_control_port,omitempty"`
 	AwgProfileHash         []byte                 `protobuf:"bytes,6,opt,name=awg_profile_hash,json=awgProfileHash,proto3" json:"awg_profile_hash,omitempty"`
 	ActivationDeadlineUnix int64                  `protobuf:"varint,7,opt,name=activation_deadline_unix,json=activationDeadlineUnix,proto3" json:"activation_deadline_unix,omitempty"`
+	BseProfile             *BSEProfileAnswer      `protobuf:"bytes,8,opt,name=bse_profile,json=bseProfile,proto3" json:"bse_profile,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -464,6 +473,133 @@ func (x *SessionAnswer) GetActivationDeadlineUnix() int64 {
 	return 0
 }
 
+func (x *SessionAnswer) GetBseProfile() *BSEProfileAnswer {
+	if x != nil {
+		return x.BseProfile
+	}
+	return nil
+}
+
+type BSEProfileOffer struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	EphemeralPublicKey []byte                 `protobuf:"bytes,1,opt,name=ephemeral_public_key,json=ephemeralPublicKey,proto3" json:"ephemeral_public_key,omitempty"`
+	TemplateHash       []byte                 `protobuf:"bytes,2,opt,name=template_hash,json=templateHash,proto3" json:"template_hash,omitempty"`
+	ReceiveOuterMtu    uint32                 `protobuf:"varint,3,opt,name=receive_outer_mtu,json=receiveOuterMtu,proto3" json:"receive_outer_mtu,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *BSEProfileOffer) Reset() {
+	*x = BSEProfileOffer{}
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BSEProfileOffer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BSEProfileOffer) ProtoMessage() {}
+
+func (x *BSEProfileOffer) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BSEProfileOffer.ProtoReflect.Descriptor instead.
+func (*BSEProfileOffer) Descriptor() ([]byte, []int) {
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BSEProfileOffer) GetEphemeralPublicKey() []byte {
+	if x != nil {
+		return x.EphemeralPublicKey
+	}
+	return nil
+}
+
+func (x *BSEProfileOffer) GetTemplateHash() []byte {
+	if x != nil {
+		return x.TemplateHash
+	}
+	return nil
+}
+
+func (x *BSEProfileOffer) GetReceiveOuterMtu() uint32 {
+	if x != nil {
+		return x.ReceiveOuterMtu
+	}
+	return 0
+}
+
+type BSEProfileAnswer struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	EncryptedHp     []byte                 `protobuf:"bytes,1,opt,name=encrypted_hp,json=encryptedHp,proto3" json:"encrypted_hp,omitempty"`
+	TemplateHash    []byte                 `protobuf:"bytes,2,opt,name=template_hash,json=templateHash,proto3" json:"template_hash,omitempty"`
+	ReceiveOuterMtu uint32                 `protobuf:"varint,3,opt,name=receive_outer_mtu,json=receiveOuterMtu,proto3" json:"receive_outer_mtu,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *BSEProfileAnswer) Reset() {
+	*x = BSEProfileAnswer{}
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BSEProfileAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BSEProfileAnswer) ProtoMessage() {}
+
+func (x *BSEProfileAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BSEProfileAnswer.ProtoReflect.Descriptor instead.
+func (*BSEProfileAnswer) Descriptor() ([]byte, []int) {
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *BSEProfileAnswer) GetEncryptedHp() []byte {
+	if x != nil {
+		return x.EncryptedHp
+	}
+	return nil
+}
+
+func (x *BSEProfileAnswer) GetTemplateHash() []byte {
+	if x != nil {
+		return x.TemplateHash
+	}
+	return nil
+}
+
+func (x *BSEProfileAnswer) GetReceiveOuterMtu() uint32 {
+	if x != nil {
+		return x.ReceiveOuterMtu
+	}
+	return 0
+}
+
 type SessionDecline struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        uint32                 `protobuf:"varint,1,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -473,7 +609,7 @@ type SessionDecline struct {
 
 func (x *SessionDecline) Reset() {
 	*x = SessionDecline{}
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[4]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -485,7 +621,7 @@ func (x *SessionDecline) String() string {
 func (*SessionDecline) ProtoMessage() {}
 
 func (x *SessionDecline) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[4]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -498,7 +634,7 @@ func (x *SessionDecline) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDecline.ProtoReflect.Descriptor instead.
 func (*SessionDecline) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{4}
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SessionDecline) GetReason() uint32 {
@@ -517,7 +653,7 @@ type SessionCancel struct {
 
 func (x *SessionCancel) Reset() {
 	*x = SessionCancel{}
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[5]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -529,7 +665,7 @@ func (x *SessionCancel) String() string {
 func (*SessionCancel) ProtoMessage() {}
 
 func (x *SessionCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[5]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -542,7 +678,7 @@ func (x *SessionCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionCancel.ProtoReflect.Descriptor instead.
 func (*SessionCancel) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{5}
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SessionCancel) GetReason() uint32 {
@@ -578,7 +714,7 @@ type SessionEstablishPayload struct {
 
 func (x *SessionEstablishPayload) Reset() {
 	*x = SessionEstablishPayload{}
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[6]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +726,7 @@ func (x *SessionEstablishPayload) String() string {
 func (*SessionEstablishPayload) ProtoMessage() {}
 
 func (x *SessionEstablishPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[6]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +739,7 @@ func (x *SessionEstablishPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEstablishPayload.ProtoReflect.Descriptor instead.
 func (*SessionEstablishPayload) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{6}
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SessionEstablishPayload) GetProtocolVersion() uint32 {
@@ -781,7 +917,7 @@ type SignedSessionEstablish struct {
 
 func (x *SignedSessionEstablish) Reset() {
 	*x = SignedSessionEstablish{}
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[7]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -793,7 +929,7 @@ func (x *SignedSessionEstablish) String() string {
 func (*SignedSessionEstablish) ProtoMessage() {}
 
 func (x *SignedSessionEstablish) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[7]
+	mi := &file_proto_irvio_v1_session_establish_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +942,7 @@ func (x *SignedSessionEstablish) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedSessionEstablish.ProtoReflect.Descriptor instead.
 func (*SignedSessionEstablish) Descriptor() ([]byte, []int) {
-	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{7}
+	return file_proto_irvio_v1_session_establish_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SignedSessionEstablish) GetPayload() []byte {
@@ -849,7 +985,7 @@ const file_proto_irvio_v1_session_establish_proto_rawDesc = "" +
 	"\x13signed_announcement\x18\x02 \x01(\fR\x12signedAnnouncement\x12%\n" +
 	"\x0eexit_challenge\x18\x03 \x01(\fR\rexitChallenge\x12-\n" +
 	"\x12network_generation\x18\x04 \x01(\x04R\x11networkGeneration\x12\"\n" +
-	"\rawg_key_epoch\x18\x05 \x01(\x04R\vawgKeyEpoch\"\x91\x03\n" +
+	"\rawg_key_epoch\x18\x05 \x01(\x04R\vawgKeyEpoch\"\xcd\x03\n" +
 	"\fSessionOffer\x12\x1d\n" +
 	"\n" +
 	"ready_hash\x18\x01 \x01(\fR\treadyHash\x12%\n" +
@@ -860,7 +996,10 @@ const file_proto_irvio_v1_session_establish_proto_rawDesc = "" +
 	"\x10awg_profile_hash\x18\x06 \x01(\fR\x0eawgProfileHash\x12!\n" +
 	"\frequest_ipv4\x18\a \x01(\bR\vrequestIpv4\x12!\n" +
 	"\frequest_ipv6\x18\b \x01(\bR\vrequestIpv6\x12<\n" +
-	"\x1aclient_signed_announcement\x18\t \x01(\fR\x18clientSignedAnnouncement\"\xec\x02\n" +
+	"\x1aclient_signed_announcement\x18\t \x01(\fR\x18clientSignedAnnouncement\x12:\n" +
+	"\vbse_profile\x18\n" +
+	" \x01(\v2\x19.hydra.v1.BSEProfileOfferR\n" +
+	"bseProfile\"\xa9\x03\n" +
 	"\rSessionAnswer\x12\x1d\n" +
 	"\n" +
 	"offer_hash\x18\x01 \x01(\fR\tofferHash\x122\n" +
@@ -870,7 +1009,17 @@ const file_proto_irvio_v1_session_establish_proto_rawDesc = "" +
 	"\x16exit_control_addresses\x18\x04 \x03(\fR\x14exitControlAddresses\x12*\n" +
 	"\x11exit_control_port\x18\x05 \x01(\rR\x0fexitControlPort\x12(\n" +
 	"\x10awg_profile_hash\x18\x06 \x01(\fR\x0eawgProfileHash\x128\n" +
-	"\x18activation_deadline_unix\x18\a \x01(\x03R\x16activationDeadlineUnix\"(\n" +
+	"\x18activation_deadline_unix\x18\a \x01(\x03R\x16activationDeadlineUnix\x12;\n" +
+	"\vbse_profile\x18\b \x01(\v2\x1a.hydra.v1.BSEProfileAnswerR\n" +
+	"bseProfile\"\x94\x01\n" +
+	"\x0fBSEProfileOffer\x120\n" +
+	"\x14ephemeral_public_key\x18\x01 \x01(\fR\x12ephemeralPublicKey\x12#\n" +
+	"\rtemplate_hash\x18\x02 \x01(\fR\ftemplateHash\x12*\n" +
+	"\x11receive_outer_mtu\x18\x03 \x01(\rR\x0freceiveOuterMtu\"\x86\x01\n" +
+	"\x10BSEProfileAnswer\x12!\n" +
+	"\fencrypted_hp\x18\x01 \x01(\fR\vencryptedHp\x12#\n" +
+	"\rtemplate_hash\x18\x02 \x01(\fR\ftemplateHash\x12*\n" +
+	"\x11receive_outer_mtu\x18\x03 \x01(\rR\x0freceiveOuterMtu\"(\n" +
 	"\x0eSessionDecline\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\rR\x06reason\"'\n" +
 	"\rSessionCancel\x12\x16\n" +
@@ -921,39 +1070,43 @@ func file_proto_irvio_v1_session_establish_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_irvio_v1_session_establish_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_irvio_v1_session_establish_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_proto_irvio_v1_session_establish_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_proto_irvio_v1_session_establish_proto_goTypes = []any{
 	(SessionEstablishKind)(0),       // 0: hydra.v1.SessionEstablishKind
 	(*SessionPrepare)(nil),          // 1: hydra.v1.SessionPrepare
 	(*SessionReady)(nil),            // 2: hydra.v1.SessionReady
 	(*SessionOffer)(nil),            // 3: hydra.v1.SessionOffer
 	(*SessionAnswer)(nil),           // 4: hydra.v1.SessionAnswer
-	(*SessionDecline)(nil),          // 5: hydra.v1.SessionDecline
-	(*SessionCancel)(nil),           // 6: hydra.v1.SessionCancel
-	(*SessionEstablishPayload)(nil), // 7: hydra.v1.SessionEstablishPayload
-	(*SignedSessionEstablish)(nil),  // 8: hydra.v1.SignedSessionEstablish
-	(IceSessionPurpose)(0),          // 9: hydra.v1.IceSessionPurpose
-	(*IceOffer)(nil),                // 10: hydra.v1.IceOffer
-	(*IceAnswer)(nil),               // 11: hydra.v1.IceAnswer
-	(*TunnelLease)(nil),             // 12: hydra.v1.TunnelLease
+	(*BSEProfileOffer)(nil),         // 5: hydra.v1.BSEProfileOffer
+	(*BSEProfileAnswer)(nil),        // 6: hydra.v1.BSEProfileAnswer
+	(*SessionDecline)(nil),          // 7: hydra.v1.SessionDecline
+	(*SessionCancel)(nil),           // 8: hydra.v1.SessionCancel
+	(*SessionEstablishPayload)(nil), // 9: hydra.v1.SessionEstablishPayload
+	(*SignedSessionEstablish)(nil),  // 10: hydra.v1.SignedSessionEstablish
+	(IceSessionPurpose)(0),          // 11: hydra.v1.IceSessionPurpose
+	(*IceOffer)(nil),                // 12: hydra.v1.IceOffer
+	(*IceAnswer)(nil),               // 13: hydra.v1.IceAnswer
+	(*TunnelLease)(nil),             // 14: hydra.v1.TunnelLease
 }
 var file_proto_irvio_v1_session_establish_proto_depIdxs = []int32{
-	9,  // 0: hydra.v1.SessionPrepare.purpose:type_name -> hydra.v1.IceSessionPurpose
-	10, // 1: hydra.v1.SessionOffer.ice_offer:type_name -> hydra.v1.IceOffer
-	11, // 2: hydra.v1.SessionAnswer.ice_answer:type_name -> hydra.v1.IceAnswer
-	12, // 3: hydra.v1.SessionAnswer.provisional_grant:type_name -> hydra.v1.TunnelLease
-	0,  // 4: hydra.v1.SessionEstablishPayload.kind:type_name -> hydra.v1.SessionEstablishKind
-	1,  // 5: hydra.v1.SessionEstablishPayload.prepare:type_name -> hydra.v1.SessionPrepare
-	2,  // 6: hydra.v1.SessionEstablishPayload.ready:type_name -> hydra.v1.SessionReady
-	5,  // 7: hydra.v1.SessionEstablishPayload.decline:type_name -> hydra.v1.SessionDecline
-	3,  // 8: hydra.v1.SessionEstablishPayload.offer:type_name -> hydra.v1.SessionOffer
-	4,  // 9: hydra.v1.SessionEstablishPayload.answer:type_name -> hydra.v1.SessionAnswer
-	6,  // 10: hydra.v1.SessionEstablishPayload.cancel:type_name -> hydra.v1.SessionCancel
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 0: hydra.v1.SessionPrepare.purpose:type_name -> hydra.v1.IceSessionPurpose
+	12, // 1: hydra.v1.SessionOffer.ice_offer:type_name -> hydra.v1.IceOffer
+	5,  // 2: hydra.v1.SessionOffer.bse_profile:type_name -> hydra.v1.BSEProfileOffer
+	13, // 3: hydra.v1.SessionAnswer.ice_answer:type_name -> hydra.v1.IceAnswer
+	14, // 4: hydra.v1.SessionAnswer.provisional_grant:type_name -> hydra.v1.TunnelLease
+	6,  // 5: hydra.v1.SessionAnswer.bse_profile:type_name -> hydra.v1.BSEProfileAnswer
+	0,  // 6: hydra.v1.SessionEstablishPayload.kind:type_name -> hydra.v1.SessionEstablishKind
+	1,  // 7: hydra.v1.SessionEstablishPayload.prepare:type_name -> hydra.v1.SessionPrepare
+	2,  // 8: hydra.v1.SessionEstablishPayload.ready:type_name -> hydra.v1.SessionReady
+	7,  // 9: hydra.v1.SessionEstablishPayload.decline:type_name -> hydra.v1.SessionDecline
+	3,  // 10: hydra.v1.SessionEstablishPayload.offer:type_name -> hydra.v1.SessionOffer
+	4,  // 11: hydra.v1.SessionEstablishPayload.answer:type_name -> hydra.v1.SessionAnswer
+	8,  // 12: hydra.v1.SessionEstablishPayload.cancel:type_name -> hydra.v1.SessionCancel
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_proto_irvio_v1_session_establish_proto_init() }
@@ -963,7 +1116,7 @@ func file_proto_irvio_v1_session_establish_proto_init() {
 	}
 	file_proto_irvio_v1_ice_proto_init()
 	file_proto_irvio_v1_tunnel_proto_init()
-	file_proto_irvio_v1_session_establish_proto_msgTypes[6].OneofWrappers = []any{
+	file_proto_irvio_v1_session_establish_proto_msgTypes[8].OneofWrappers = []any{
 		(*SessionEstablishPayload_Prepare)(nil),
 		(*SessionEstablishPayload_Ready)(nil),
 		(*SessionEstablishPayload_Decline)(nil),
@@ -977,7 +1130,7 @@ func file_proto_irvio_v1_session_establish_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_irvio_v1_session_establish_proto_rawDesc), len(file_proto_irvio_v1_session_establish_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

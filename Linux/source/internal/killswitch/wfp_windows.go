@@ -40,9 +40,10 @@ type WindowsTunnelControl struct {
 
 // WindowsExitControl allows only replies from the owned Exit control listener to its inner pool.
 type WindowsExitControl struct {
-	Interface uint64
-	Local     netip.AddrPort
-	Clients   netip.Prefix
+	HostClients []netip.Addr
+	Interface   uint64
+	Local       netip.AddrPort
+	Clients     netip.Prefix
 }
 
 // WindowsControlListener permits replies only while its exclusive TCP listener is owned.
@@ -59,13 +60,15 @@ type WindowsDatagramSocket struct {
 
 // WindowsNetwork is supplied by privileged orchestration; zero TunnelLUID keeps all ordinary WAN blocked.
 type WindowsNetwork struct {
-	Application      wfp.ApplicationID
-	TunnelLUID       uint64
-	Underlay         []WindowsBypass
-	TunnelControl    []WindowsTunnelControl
-	ExitControl      *WindowsExitControl
-	ControlListeners []WindowsControlListener
-	DatagramSockets  []WindowsDatagramSocket
+	SelectedOnly         bool
+	SelectedDestinations []netip.Addr
+	Application          wfp.ApplicationID
+	TunnelLUID           uint64
+	Underlay             []WindowsBypass
+	TunnelControl        []WindowsTunnelControl
+	ExitControl          *WindowsExitControl
+	ControlListeners     []WindowsControlListener
+	DatagramSockets      []WindowsDatagramSocket
 }
 
 type WindowsBackendConfig struct {
@@ -119,12 +122,14 @@ func newWindowsBackend(c WindowsBackendConfig, s windowsPolicyStore) (*WindowsBa
 }
 
 func cloneWindowsNetwork(n WindowsNetwork) WindowsNetwork {
+	n.SelectedDestinations = slices.Clone(n.SelectedDestinations)
 	n.Underlay = slices.Clone(n.Underlay)
 	n.TunnelControl = slices.Clone(n.TunnelControl)
 	n.ControlListeners = slices.Clone(n.ControlListeners)
 	n.DatagramSockets = slices.Clone(n.DatagramSockets)
 	if n.ExitControl != nil {
 		value := *n.ExitControl
+		value.HostClients = slices.Clone(value.HostClients)
 		n.ExitControl = &value
 	}
 	return n
@@ -215,6 +220,22 @@ func (u *WindowsNetworkUpdater) Update(ctx context.Context, n WindowsNetwork) er
 func (u *WindowsNetworkUpdater) UpdateTunnel(ctx context.Context, luid uint64, control []WindowsTunnelControl) error {
 	return u.update(ctx, func(n WindowsNetwork) WindowsNetwork {
 		n.TunnelLUID, n.TunnelControl = luid, control
+		return n
+	}, false)
+}
+
+// UpdateSelectedDestinations preserves tunnel and underlay grants while replacing retained destination guards.
+func (u *WindowsNetworkUpdater) UpdateSelectedDestinations(ctx context.Context, addresses []netip.Addr) error {
+	return u.update(ctx, func(n WindowsNetwork) WindowsNetwork {
+		n.SelectedDestinations = slices.Clone(addresses)
+		return n
+	}, false)
+}
+
+// EnableSelected atomically retains selected guards while opening only the ordinary WAN path.
+func (u *WindowsNetworkUpdater) EnableSelected(ctx context.Context, addresses []netip.Addr) error {
+	return u.update(ctx, func(n WindowsNetwork) WindowsNetwork {
+		n.SelectedOnly, n.SelectedDestinations = true, slices.Clone(addresses)
 		return n
 	}, false)
 }
@@ -386,6 +407,16 @@ func (i *windowsInstallation) Remove(ctx context.Context) error {
 }
 
 func compileWindowsPolicy(owner wfp.Config, n WindowsNetwork) ([]wfp.Rule, error) {
+	if len(n.SelectedDestinations) > 4096 || !n.SelectedOnly && len(n.SelectedDestinations) > 0 {
+		return nil, ErrInvalidConfig
+	}
+	selected := slices.Clone(n.SelectedDestinations)
+	slices.SortFunc(selected, func(a, b netip.Addr) int { return a.Compare(b) })
+	for i, address := range selected {
+		if !address.IsGlobalUnicast() || address.Is4In6() || address.Zone() != "" || i > 0 && address == selected[i-1] {
+			return nil, ErrInvalidConfig
+		}
+	}
 	if _, err := wfp.NewStore(owner); err != nil {
 		return nil, err
 	}
@@ -408,6 +439,14 @@ func compileWindowsPolicy(owner wfp.Config, n WindowsNetwork) ([]wfp.Rule, error
 		controlSeen[e] = true
 	}
 	if e := n.ExitControl; e != nil {
+		if len(e.HostClients) > 4096 {
+			return nil, fmt.Errorf("too many private host grants")
+		}
+		for _, source := range e.HostClients {
+			if !source.Is4() || source == e.Local.Addr() || !e.Clients.Contains(source) {
+				return nil, fmt.Errorf("invalid private host source")
+			}
+		}
 		if e.Interface == 0 || !e.Local.Addr().Is4() || !e.Local.Addr().IsPrivate() || e.Local.Port() == 0 ||
 			!e.Clients.IsValid() || !e.Clients.Addr().Is4() || e.Clients != e.Clients.Masked() ||
 			e.Clients.Bits() < 16 || e.Clients.Bits() > 30 || !e.Clients.Contains(e.Local.Addr()) ||
@@ -464,7 +503,16 @@ func compileWindowsPolicy(owner wfp.Config, n WindowsNetwork) ([]wfp.Rule, error
 	for li, layer := range []windows.GUID{wfp.ConnectV4, wfp.ConnectV6, wfp.TransportV4, wfp.TransportV6} {
 		is4 := layer == wfp.ConnectV4 || layer == wfp.TransportV4
 		label := fmt.Sprintf("layer-%d/", li)
-		add(label+"deny-default", wfp.Rule{Layer: layer, Action: wfp.Block})
+		if !n.SelectedOnly {
+			add(label+"deny-default", wfp.Rule{Layer: layer, Action: wfp.Block})
+		} else {
+			for _, address := range selected {
+				if address.Is4() != is4 {
+					continue
+				}
+				add(label+"selected/"+address.String(), wfp.Rule{Layer: layer, Action: wfp.Block, Priority: 100, Remote: netip.PrefixFrom(address, address.BitLen())})
+			}
+		}
 		add(label+"loopback", wfp.Rule{Layer: layer, Action: wfp.Permit, Priority: 500, LoopbackOnly: true})
 		if n.TunnelLUID != 0 {
 			add(label+"tunnel", wfp.Rule{Layer: layer, Action: wfp.Permit, Priority: 200, LocalInterface: n.TunnelLUID})
@@ -475,7 +523,14 @@ func compileWindowsPolicy(owner wfp.Config, n WindowsNetwork) ([]wfp.Rule, error
 				proto = 17
 			}
 			for _, port := range safetypolicy.Ports(safetypolicy.V0, transport) {
-				add(fmt.Sprintf("%ssafety-%d-%d", label, proto, port), wfp.Rule{Layer: layer, Action: wfp.Block, Priority: 300, Protocol: proto, RemotePort: port})
+				rule := wfp.Rule{Layer: layer, Action: wfp.Block, Priority: 300, Protocol: proto, RemotePort: port}
+				if n.SelectedOnly {
+					if n.TunnelLUID == 0 {
+						continue
+					}
+					rule.LocalInterface = n.TunnelLUID
+				}
+				add(fmt.Sprintf("%ssafety-%d-%d", label, proto, port), rule)
 			}
 		}
 		local, remote := uint16(68), uint16(67)
@@ -540,6 +595,12 @@ func compileWindowsPolicy(owner wfp.Config, n WindowsNetwork) ([]wfp.Rule, error
 				r.Application, r.User = n.Application, wfp.SystemOrAdministrator
 			}
 			add(label+"exit-control", r)
+			for index, source := range e.HostClients {
+				for _, port := range []uint16{22, 3389, 5900} {
+					add(fmt.Sprintf("%sexit-host-%d-%d", label, index, port), wfp.Rule{Layer: layer, Action: wfp.Permit, Priority: 400,
+						LocalInterface: e.Interface, LocalAddress: e.Local.Addr(), LocalPort: port, Remote: netip.PrefixFrom(source, 32), Protocol: 6})
+				}
+			}
 		}
 	}
 	for ei, e := range n.ControlListeners {

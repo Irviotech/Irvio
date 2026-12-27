@@ -43,20 +43,22 @@ type Target struct {
 }
 
 type Member struct {
-	PeerID   string `json:"peer_id"`
-	Name     string `json:"name"`
-	Allowed  bool   `json:"allowed"`
-	Revision uint64 `json:"revision"`
+	AllowHostAccess bool   `json:"allow_host_access,omitempty"`
+	PeerID          string `json:"peer_id"`
+	Name            string `json:"name"`
+	Allowed         bool   `json:"allowed"`
+	Revision        uint64 `json:"revision"`
 }
 
 type Invitation struct {
-	AutoApprove bool   `json:"auto_approve,omitempty"`
-	ID          string `json:"id"`
-	Secret      string `json:"secret,omitempty"`
-	CreatedAt   int64  `json:"created_at"`
-	ExpiresAt   int64  `json:"expires_at"`
-	Client      string `json:"client,omitempty"`
-	State       string `json:"state"`
+	AllowHostAccess bool   `json:"allow_host_access,omitempty"`
+	AutoApprove     bool   `json:"auto_approve,omitempty"`
+	ID              string `json:"id"`
+	Secret          string `json:"secret,omitempty"`
+	CreatedAt       int64  `json:"created_at"`
+	ExpiresAt       int64  `json:"expires_at"`
+	Client          string `json:"client,omitempty"`
+	State           string `json:"state"`
 }
 
 type State struct {

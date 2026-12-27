@@ -98,16 +98,16 @@ func (p *CandidateProvider) GetCandidates(ctx context.Context, request exitselec
 	round := p.rounds[country]
 	if round == nil || now.Sub(round.started) >= DefaultRoundLifetime || round.rpcs >= MaxAcquisitionRPCs {
 		p.mu.Unlock()
-		servers, err := p.selectServers(ctx, country)
+		servers, incomplete, err := p.selectServers(ctx, country)
 		if err != nil {
 			return exitselector.CandidateBatch{}, err
 		}
 		if len(servers) == 0 {
-			return exitselector.CandidateBatch{Country: request.Country, GeneratedAt: now}, nil
+			return exitselector.CandidateBatch{Country: request.Country, GeneratedAt: now, Partial: true}, nil
 		}
 		p.mu.Lock()
 		round = &providerRound{
-			country: country, started: now, servers: servers,
+			country: country, started: now, servers: servers, partial: incomplete,
 			candidates: make(map[peer.ID]Candidate), hops: make(map[peer.ID][]brokerHop),
 		}
 		p.rounds[country] = round
@@ -128,7 +128,12 @@ func (p *CandidateProvider) GetCandidates(ctx context.Context, request exitselec
 
 	p.mu.Lock()
 	round.busy = false
-	batch := p.batchLocked(round, request, target, now)
+	if ctx.Err() != nil {
+		p.mu.Unlock()
+		return exitselector.CandidateBatch{}, ctx.Err()
+	}
+	batch := p.batchLocked(round, request, target, p.now().UTC())
+	batch.Partial = round.partial || err != nil
 	logger := p.logger
 	acquired, rpcs, partial := len(round.candidates), round.rpcs, round.partial
 	p.mu.Unlock()
@@ -149,56 +154,46 @@ func (p *CandidateProvider) acquire(ctx context.Context, round *providerRound, t
 		return nil
 	}
 	var failures []error
+	startRPCs := p.roundRPCs(round)
 	if firstWave {
-		requests := []struct {
-			server peer.ID
-			limit  int
-		}{}
-		if len(round.servers) == 1 {
-			requests = append(requests, struct {
-				server peer.ID
-				limit  int
-			}{round.servers[0], target})
-		} else {
-			requests = append(requests,
-				struct {
-					server peer.ID
-					limit  int
-				}{round.servers[0], min(3, target)},
-				struct {
-					server peer.ID
-					limit  int
-				}{round.servers[1], min(2, max(0, target-3))},
-			)
+		var requests []candidateRPC
+		for _, server := range round.servers[:min(2, len(round.servers))] {
+			requests = append(requests, candidateRPC{server, target})
 		}
-		failures = append(failures, p.queryWave(ctx, round, requests, excluded)...)
-		// Return the first verified candidate promptly and reserve remaining RPCs for top-up.
-		if p.roundSize(round, excluded) > 0 {
+		failures = append(failures, p.queryWave(ctx, round, requests, excluded, target)...)
+		// Consult unqueried ingress peers before settling for an incomplete first wave.
+		if size := p.roundSize(round, excluded); size >= target || (size > 0 && len(requests) == len(round.servers)) {
 			return nil
 		}
 	}
-	for p.roundSize(round, excluded) < target && p.roundRPCs(round) < MaxAcquisitionRPCs {
+	for p.roundSize(round, excluded) < target && p.roundRPCs(round) < MaxAcquisitionRPCs && p.roundRPCs(round)-startRPCs < len(round.servers) {
 		index := p.roundRPCs(round) % len(round.servers)
 		remaining := min(MaxCandidates-p.roundCandidateCount(round), target-p.roundSize(round, excluded))
 		if remaining < 1 {
 			break
 		}
 		currentExcluded := p.roundExclusions(round, excluded)
-		failures = append(failures, p.queryWave(ctx, round, []struct {
-			server peer.ID
-			limit  int
-		}{{round.servers[index], remaining}}, currentExcluded)...)
+		failures = append(failures, p.queryWave(ctx, round, []candidateRPC{{round.servers[index], remaining}}, currentExcluded, remaining)...)
+		if firstWave && p.roundRPCs(round) >= len(round.servers) && p.roundSize(round, excluded) > 0 {
+			break
+		}
 	}
-	if len(failures) > 0 && p.roundCandidateCount(round) == 0 {
+	if len(failures) > 0 && len(failures) == p.roundRPCs(round)-startRPCs && p.roundSize(round, excluded) == 0 {
 		return errors.Join(failures...)
 	}
 	return nil
 }
 
-func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound, requests []struct {
+type candidateRPC struct {
 	server peer.ID
 	limit  int
-}, excluded []peer.ID) []error {
+}
+
+const candidateMergeGrace = 75 * time.Millisecond
+
+func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound, requests []candidateRPC, excluded []peer.ID, target int) []error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	type result struct {
 		server     peer.ID
 		candidates []Candidate
@@ -206,7 +201,7 @@ func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound,
 		err        error
 	}
 	results := make(chan result, len(requests))
-	var group sync.WaitGroup
+	pending := 0
 	for _, request := range requests {
 		if request.limit < 1 || p.roundRPCs(round) >= MaxAcquisitionRPCs {
 			continue
@@ -214,21 +209,39 @@ func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound,
 		p.mu.Lock()
 		round.rpcs++
 		p.mu.Unlock()
-		group.Add(1)
+		pending++
 		go func(server peer.ID, limit int) {
-			defer group.Done()
+			// Buffered results allow cancellation without a blocked sender.
 			values, partial, err := p.client.GetCandidates(ctx, server, round.country, limit, truncatePeers(excluded, MaxExcludedPeers))
 			results <- result{server: server, candidates: values, partial: partial, err: err}
 		}(request.server, request.limit)
 	}
-	group.Wait()
-	close(results)
 	var failures []error
-	for result := range results {
+	var grace <-chan time.Time
+	for ; pending > 0; pending-- {
+		var result result
+		select {
+		case <-ctx.Done():
+			p.mu.Lock()
+			round.partial = true
+			p.mu.Unlock()
+			return append(failures, ctx.Err())
+		case <-grace:
+			return failures
+		case result = <-results:
+		}
+		if ctx.Err() != nil {
+			return append(failures, ctx.Err())
+		}
 		if result.err != nil {
 			reportServerFailure(p.servers, result.server, result.err)
 			failures = append(failures, result.err)
 			p.mu.Lock()
+			round.partial = true
+			if errors.Is(result.err, ErrBusy) || errors.Is(result.err, ErrRateLimited) {
+				p.mu.Unlock()
+				continue
+			}
 			kept := p.cache[:0]
 			for _, id := range p.cache {
 				if id != result.server {
@@ -236,16 +249,15 @@ func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound,
 				}
 			}
 			p.cache = kept
-			round.partial = true
 			p.mu.Unlock()
 			continue
 		}
 		p.mu.Lock()
 		round.partial = round.partial || result.partial
 		for _, candidate := range result.candidates {
-			if len(round.candidates) >= MaxCandidates {
+			if _, exists := round.candidates[candidate.Descriptor.Subject]; !exists && len(round.candidates) >= MaxCandidates {
 				round.partial = true
-				break
+				continue
 			}
 			current, exists := round.candidates[candidate.Descriptor.Subject]
 			if exists {
@@ -270,14 +282,17 @@ func (p *CandidateProvider) queryWave(ctx context.Context, round *providerRound,
 			round.hops[candidate.Descriptor.Subject] = appendBrokerHops(nil, result.server, candidate)
 		}
 		p.mu.Unlock()
+		if pending > 1 && grace == nil && p.roundSize(round, excluded) >= target {
+			grace = time.After(candidateMergeGrace)
+		}
 	}
 	return failures
 }
 
-func (p *CandidateProvider) selectServers(ctx context.Context, country string) ([]peer.ID, error) {
+func (p *CandidateProvider) selectServers(ctx context.Context, country string) ([]peer.ID, bool, error) {
 	discovered, err := p.servers.Servers(ctx, country, MaxRendezvousCache)
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, true, ctx.Err()
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -294,7 +309,7 @@ func (p *CandidateProvider) selectServers(ctx context.Context, country string) (
 		eligible = append(eligible, id)
 	}
 	if len(eligible) == 0 {
-		return nil, err
+		return nil, true, err
 	}
 	for _, id := range discovered {
 		if id != p.local {
@@ -317,7 +332,7 @@ func (p *CandidateProvider) selectServers(ctx context.Context, country string) (
 	shufflePeers(rest)
 	ordered = append(ordered, rest...)
 	p.fallback[country] = append([]peer.ID(nil), ordered[1:min(len(ordered), 3)]...)
-	return ordered[:min(len(ordered), 3)], nil
+	return ordered[:min(len(ordered), 3)], err != nil || len(discovered) == 0, nil
 }
 
 func (p *CandidateProvider) batchLocked(round *providerRound, request exitselector.CandidateRequest, target int, now time.Time) exitselector.CandidateBatch {
@@ -326,6 +341,7 @@ func (p *CandidateProvider) batchLocked(round *providerRound, request exitselect
 	for _, id := range request.ExcludePeerIDs {
 		excluded[id] = struct{}{}
 	}
+	var rejected []peer.ID
 	values := make([]exitselector.Candidate, 0, len(round.candidates))
 	for id, candidate := range round.candidates {
 		if _, skip := excluded[id]; skip {
@@ -333,6 +349,7 @@ func (p *CandidateProvider) batchLocked(round *providerRound, request exitselect
 		}
 		converted, ok := p.convertCandidateLocked(round, candidate, now)
 		if !ok {
+			rejected = append(rejected, id)
 			continue
 		}
 		values = append(values, converted)
@@ -343,37 +360,23 @@ func (p *CandidateProvider) batchLocked(round *providerRound, request exitselect
 	}
 	return exitselector.CandidateBatch{
 		Country: request.Country, AvailablePeerCount: len(values),
-		GeneratedAt: now, Candidates: values,
+		GeneratedAt: now, Candidates: values, RejectedPeerIDs: rejected,
 	}
 }
 
 func (p *CandidateProvider) convertCandidateLocked(round *providerRound, candidate Candidate, now time.Time) (exitselector.Candidate, bool) {
+	candidate, hops, expires, ok := selectableRoutes(round, candidate, now)
+	if !ok {
+		return exitselector.Candidate{}, false
+	}
 	announcement := candidate.Descriptor.Announcement
-	country, state := candidate.CountryStatus()
-	if announcement == nil || state != CountryObserved || !announcement.AcceptingNewSessions ||
-		announcement.ProtocolVersion != protocol.ProtocolVersion || !hasSessionFeature(announcement.SessionFeatures, "session-establish-v1") ||
-		!hasSessionFeature(announcement.SessionFeatures, "session-control-v1") {
-		return exitselector.Candidate{}, false
-	}
-	expires := time.Unix(announcement.ExpiresAtUnix, 0).UTC()
-	for _, receipt := range candidate.Receipts {
-		if receipt.Receipt.ExpiresAt.Before(expires) {
-			expires = receipt.Receipt.ExpiresAt
-		}
-	}
-	if !expires.After(now) {
-		return exitselector.Candidate{}, false
-	}
+	country := round.country
 	epoch := descriptorEpoch(candidate.Descriptor)
 	key := providerRouteKey{peer: candidate.Descriptor.Subject, epoch: epoch}
-	hops := round.hops[candidate.Descriptor.Subject]
-	if len(hops) == 0 {
-		return exitselector.Candidate{}, false
-	}
-	p.rememberCandidateRouteLocked(key, candidate, hops)
 	if err := p.forwarder.Remember(candidate); err != nil {
 		return exitselector.Candidate{}, false
 	}
+	p.rememberCandidateRouteLocked(key, candidate, hops)
 	return exitselector.Candidate{
 		PeerID: candidate.Descriptor.Subject, Country: country,
 		ProtocolVersion: announcement.ProtocolVersion, Capabilities: announcement.Capabilities,
@@ -383,6 +386,46 @@ func (p *CandidateProvider) convertCandidateLocked(round *providerRound, candida
 		DescriptorID: candidate.Descriptor.ID, DescriptorIncarnation: candidate.Descriptor.Version.Incarnation,
 		DescriptorSequence: candidate.Descriptor.Version.Sequence, SignalingRouteEpoch: signalingRouteEpoch(hops),
 	}, true
+}
+
+func selectableRoutes(round *providerRound, candidate Candidate, now time.Time) (Candidate, []brokerHop, time.Time, bool) {
+	if candidate.Descriptor.Announcement == nil {
+		return Candidate{}, nil, time.Time{}, false
+	}
+	candidate, err := freshPublicRoutes(candidate, now)
+	if err != nil {
+		return Candidate{}, nil, time.Time{}, false
+	}
+	announcement := candidate.Descriptor.Announcement
+	country, state := candidate.CountryStatus()
+	if state != CountryObserved || !announcement.AcceptingNewSessions ||
+		announcement.ProtocolVersion != protocol.ProtocolVersion || !hasSessionFeature(announcement.SessionFeatures, "session-establish-v1") ||
+		!hasSessionFeature(announcement.SessionFeatures, "session-control-v1") {
+		return Candidate{}, nil, time.Time{}, false
+	}
+	if country != round.country {
+		return Candidate{}, nil, time.Time{}, false
+	}
+	var hops []brokerHop
+	var latest time.Time
+	for _, hop := range round.hops[candidate.Descriptor.Subject] {
+		r, ok := candidateReceipt(candidate, hop.owner)
+		if !ok || !r.Receipt.Country.Satisfies(country) || !hop.receipt.Receipt.ExpiresAt.After(now) || !brokerHopMatchesDescriptor(candidate.Descriptor, hop) {
+			continue
+		}
+		hops = append(hops, hop)
+		if until := hop.receipt.Receipt.ExpiresAt; until.After(latest) {
+			latest = until
+		}
+	}
+	if len(hops) == 0 {
+		return Candidate{}, nil, time.Time{}, false
+	}
+	expires := time.Unix(announcement.ExpiresAtUnix, 0).UTC()
+	if latest.Before(expires) {
+		expires = latest
+	}
+	return candidate, hops, expires, true
 }
 
 func (p *CandidateProvider) Resolve(candidate exitselector.Candidate) (Candidate, error) {
@@ -429,9 +472,12 @@ func appendBrokerHops(current []brokerHop, ingress peer.ID, candidate Candidate)
 			continue
 		}
 		duplicate := false
-		for _, hop := range current {
+		for i, hop := range current {
 			if hop.ingress == ingress && hop.owner.ServerPeer == owner.ServerPeer &&
 				hop.owner.ServerIncarnation == owner.ServerIncarnation && hop.owner.RegistrationID == owner.RegistrationID {
+				if receipt.Receipt.Sequence > hop.receipt.Receipt.Sequence {
+					current[i] = brokerHop{ingress: ingress, owner: cloneOwnerRoute(owner), receipt: cloneSignedReceipt(receipt)}
+				}
 				duplicate = true
 				break
 			}
@@ -587,8 +633,12 @@ func (p *CandidateProvider) roundSize(round *providerRound, excluded []peer.ID) 
 		blocked[id] = struct{}{}
 	}
 	count := 0
-	for id := range round.candidates {
-		if _, skip := blocked[id]; !skip {
+	now := p.now()
+	for id, c := range round.candidates {
+		if _, skip := blocked[id]; skip || id == p.local {
+			continue
+		}
+		if _, _, _, ok := selectableRoutes(round, c, now); ok {
 			count++
 		}
 	}

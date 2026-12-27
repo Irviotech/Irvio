@@ -17,56 +17,50 @@ class AboutScreen extends StatelessWidget {
   final IrvioAppController controller;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.l10n.text('about'),
-          style: Theme.of(context).textTheme.headlineSmall,
+    children: [
+      Text(
+        context.l10n.text('about'),
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      const SizedBox(height: 16),
+      IrvioPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const IrvioLogo(size: 34),
+            const SizedBox(height: 18),
+            Text(
+              context.l10n.text('tagline'),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              context.l10n.text('aboutLifecycle'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const Divider(height: 30),
+            _VersionRow(label: context.l10n.text('interface'), value: '1.0.0'),
+            _VersionRow(
+              label: context.l10n.text('localApi'),
+              value: controller.hello == null
+                  ? '1.0'
+                  : '${controller.hello!.serverMajor}.${controller.hello!.serverMinor}',
+            ),
+            _VersionRow(
+              label: context.l10n.text('irvioCore'),
+              value: controller.hello?.coreVersion ?? 'v1',
+            ),
+            const Divider(height: 30),
+            Text(
+              context.l10n.text('geoAttribution'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
-        IrvioPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const IrvioLogo(size: 34),
-              const SizedBox(height: 18),
-              Text(
-                context.l10n.text('tagline'),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                context.l10n.text('aboutLifecycle'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const Divider(height: 30),
-              _VersionRow(
-                label: context.l10n.text('interface'),
-                value: '1.0.0',
-              ),
-              _VersionRow(
-                label: context.l10n.text('localApi'),
-                value: controller.hello == null
-                    ? '1.0'
-                    : '${controller.hello!.serverMajor}.${controller.hello!.serverMinor}',
-              ),
-              _VersionRow(
-                label: context.l10n.text('irvioCore'),
-                value: controller.hello?.coreVersion ?? 'v1',
-              ),
-              const Divider(height: 30),
-              Text(
-                context.l10n.text('geoAttribution'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 

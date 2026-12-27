@@ -53,6 +53,9 @@ func productionDataPlanePlatform(config ProductionConfig) ClientDataPlanePlatfor
 
 // Windows installers own DNS inside the protected BIND lifecycle, including shared Exit adapters.
 func wrapProductionTunnelDNS(installer SessionInstaller, network NetworkReconciler, config ProductionConfig) (SessionInstaller, NetworkReconciler, io.Closer, error) {
+	if config.SelectedRouting != nil {
+		return wrapSelectedRouting(installer, network, config.SelectedRouting)
+	}
 	c := ClientDataPlaneConfig{Platform: productionDataPlanePlatform(config), Bypass: config.Bypass}
 	if installer == nil || network == nil {
 		return nil, nil, nil, ErrInvalidConfig

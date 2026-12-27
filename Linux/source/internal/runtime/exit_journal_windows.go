@@ -8,6 +8,7 @@ package runtime
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -45,6 +46,14 @@ type windowsExitOwnedRoutes struct {
 }
 
 func (r *windowsExitOwnedRoutes) Close() error { return r.cleanup.Close() }
+
+func (r *windowsExitOwnedRoutes) EnsureSelected(ctx context.Context, addresses []netip.Addr) error {
+	routes, ok := r.windowsSessionRoutes.(SelectedDestinationRoutes)
+	if !ok {
+		return ErrInvalidConfig
+	}
+	return routes.EnsureSelected(ctx, addresses)
+}
 
 type windowsExitOwnedDNS struct {
 	windowsSessionDNS

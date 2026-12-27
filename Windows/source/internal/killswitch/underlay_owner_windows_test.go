@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -108,7 +109,7 @@ func TestWindowsUnderlayOwnershipAndIndependentLanes(t *testing.T) {
 	if err := c.Close(); err != nil || len(b.network.Underlay) != 0 {
 		t.Fatal("last grant retained", err)
 	}
-	if b.network.TunnelLUID != 100 || b.network.ExitControl == nil || *b.network.ExitControl != *exit {
+	if b.network.TunnelLUID != 100 || b.network.ExitControl == nil || !reflect.DeepEqual(*b.network.ExitControl, *exit) {
 		t.Fatal("unrelated lane overwritten")
 	}
 	if err := o.Close(); err != nil || !s.state.Installed {

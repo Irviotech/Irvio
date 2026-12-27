@@ -7,7 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../irvio/generated/irvio/local/v1/control.pb.dart' as wire;
-import '../l10n/irvio_localizations.dart';
+import 'connection_selector.dart';
 
 String? selectedPrivatePeer(
   List<wire.PrivateTarget> targets,
@@ -49,21 +49,19 @@ class PrivatePeerSelector extends StatelessWidget {
       key: ValueKey('private-peer-$value'),
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(
-        labelText: context.l10n.text('privateSavedConnections'),
-      ),
+      decoration: connectionSelectorDecoration(context),
       items: targets
           .map(
             (target) => DropdownMenuItem(
               value: target.peerId,
               child: Tooltip(
                 message: target.peerId,
-                child: Text(
+                child: ConnectionChoice(
+                  const Icon(Icons.person_outline_rounded, size: 22),
                   privatePeerLabel(
                     target.peerId,
                     targets.map((target) => target.peerId),
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),

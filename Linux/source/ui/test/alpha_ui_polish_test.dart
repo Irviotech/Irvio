@@ -91,7 +91,7 @@ void main() {
   test('connection states map to restrained ambient glow categories', () {
     expect(
       connectionGlowForState(IrvioConnectionState.disconnected),
-      ConnectionGlowCategory.none,
+      ConnectionGlowCategory.idle,
     );
     expect(
       connectionGlowForState(IrvioConnectionState.connecting),
@@ -389,8 +389,14 @@ void main() {
       expect(find.text(caseValue.notifications), findsOneWidget);
       expect(find.byKey(const Key('start-at-login-toggle')), findsOneWidget);
       expect(find.byKey(const Key('notifications-toggle')), findsOneWidget);
-      expect(find.byKey(const Key('language-selector')), findsOneWidget);
-      expect(find.byKey(const Key('theme-selector')), findsOneWidget);
+      Finder selectedText(String key) => find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(Text),
+      );
+      expect(
+        tester.getTopLeft(selectedText('theme-selector').first).dx,
+        tester.getTopLeft(selectedText('language-selector').first).dx,
+      );
       final settingsScroll = tester.state<ScrollableState>(
         find.byType(Scrollable).last,
       );

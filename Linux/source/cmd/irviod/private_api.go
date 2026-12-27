@@ -38,6 +38,7 @@ func (d *desktopController) PrivateState(ctx context.Context, offset, limit uint
 	if err != nil {
 		return nil, err
 	}
+	state.HostAccessAddress = view.HostAccessAddress
 	if view.Target != "" {
 		state.TargetPeerId = view.Target.String()
 	}
@@ -46,6 +47,7 @@ func (d *desktopController) PrivateState(ctx context.Context, offset, limit uint
 	}
 	for _, member := range privatePage(view.Members, offset, limit) {
 		value := &localv1.PrivateMember{PeerId: member.PeerID, Name: member.Name, Allowed: member.Allowed}
+		value.AllowHostAccess = member.AllowHostAccess
 		if view.Connected != nil {
 			id, _ := peer.Decode(member.PeerID)
 			connected := member.Allowed && view.Connected[id]
@@ -73,10 +75,12 @@ func (d *desktopController) PrivateCommand(ctx context.Context, command *localv1
 	result := new(localv1.PrivateCommandResult)
 	var err error
 	switch command.Action {
+	case localv1.PrivateAction_PRIVATE_ACTION_SET_HOST_ACCESS:
+		err = d.setPrivateHostAccess(ctx, target, command.AllowHostAccess)
 	case localv1.PrivateAction_PRIVATE_ACTION_SET_PERSISTENT_HOSTING:
 		err = d.setPersistentHosting(command.Hosting)
 	case localv1.PrivateAction_PRIVATE_ACTION_CREATE_INVITATION:
-		result.InvitationLink, err = d.createPrivateInvitation(ctx, time.Duration(command.LifetimeSeconds)*time.Second, command.AutoApprove)
+		result.InvitationLink, err = d.createPrivateInvitationWithHostAccess(ctx, time.Duration(command.LifetimeSeconds)*time.Second, command.AutoApprove, command.AllowHostAccess)
 	case localv1.PrivateAction_PRIVATE_ACTION_IMPORT_INVITATION:
 		err = d.ImportPrivateInvitation(ctx, command.InvitationLink, command.Name)
 		if err == nil {

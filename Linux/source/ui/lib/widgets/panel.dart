@@ -6,6 +6,20 @@
 
 import 'package:flutter/material.dart';
 
+ButtonStyle destructiveOutline(BuildContext context) {
+  final theme = Theme.of(context);
+  return OutlinedButton.styleFrom(
+    foregroundColor: theme.colorScheme.error,
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(
+        color: states.contains(WidgetState.disabled)
+            ? theme.disabledColor
+            : theme.colorScheme.error.withValues(alpha: .65),
+      ),
+    ),
+  );
+}
+
 class IrvioPanel extends StatelessWidget {
   const IrvioPanel({
     super.key,

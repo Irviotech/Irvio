@@ -85,7 +85,7 @@ void main() {
         hosting: true,
       ),
     );
-    expect(fixture.minors.first, 7);
+    expect(fixture.minors.first, 10);
     expect(fixture.minors.skip(1), everyElement(6));
   });
 

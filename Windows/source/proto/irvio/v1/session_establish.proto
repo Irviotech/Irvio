@@ -52,6 +52,7 @@ message SessionOffer {
   bool request_ipv4 = 7;
   bool request_ipv6 = 8;
   bytes client_signed_announcement = 9;
+  BSEProfileOffer bse_profile = 10;
 }
 
 message SessionAnswer {
@@ -62,6 +63,19 @@ message SessionAnswer {
   uint32 exit_control_port = 5;
   bytes awg_profile_hash = 6;
   int64 activation_deadline_unix = 7;
+  BSEProfileAnswer bse_profile = 8;
+}
+
+message BSEProfileOffer {
+  bytes ephemeral_public_key = 1;
+  bytes template_hash = 2;
+  uint32 receive_outer_mtu = 3;
+}
+
+message BSEProfileAnswer {
+  bytes encrypted_hp = 1;
+  bytes template_hash = 2;
+  uint32 receive_outer_mtu = 3;
 }
 
 message SessionDecline {

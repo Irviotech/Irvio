@@ -26,6 +26,9 @@ func productionDataPlanePlatform(config ProductionConfig) ClientDataPlanePlatfor
 }
 
 func wrapProductionTunnelDNS(installer SessionInstaller, network NetworkReconciler, config ProductionConfig) (SessionInstaller, NetworkReconciler, io.Closer, error) {
+	if config.SelectedRouting != nil {
+		return wrapSelectedRouting(installer, network, config.SelectedRouting)
+	}
 	if len(config.TunnelDNSServers) == 0 {
 		return installer, network, nil, nil
 	}

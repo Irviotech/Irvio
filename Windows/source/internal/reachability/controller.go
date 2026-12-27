@@ -11,12 +11,16 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"io"
+	"net"
 	"sync"
+	"syscall"
 	"time"
 
+	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"google.golang.org/protobuf/proto"
-	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
 )
 
 type State uint8
@@ -62,15 +66,16 @@ type VerificationRequest struct {
 }
 
 type Snapshot struct {
-	State      State
-	Generation uint64
-	Requested  bool
-	Proof      Proof
-	LastError  error
-	UpdatedAt  time.Time
+	State            State
+	Generation       uint64
+	Requested        bool
+	Proof            Proof
+	LastError        error
+	PublicationError error
+	UpdatedAt        time.Time
 }
 
-// Ready allows renewal only while quorum proof remains valid, never after failure or expiry.
+// Ready permits transport retries only within the original proof lifetime.
 func (s Snapshot) Ready(now time.Time) bool {
 	return s.Requested && (s.State == StateVerified || s.State == StateVerifying) &&
 		s.Proof.ExpiresAt.After(now) && len(s.Proof.Attestations) >= DefaultQuorum
@@ -145,9 +150,11 @@ func (c *Controller) Enable(ctx context.Context, request VerificationRequest) er
 	if ctx == nil || !validVerificationRequest(request, c.config.Subject, c.config.Quorum, c.config.MaxVerifiers) {
 		return ErrInvalidConfig
 	}
+	c.publishMu.Lock()
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
+		c.publishMu.Unlock()
 		return ErrClosed
 	}
 	if c.cancelWork != nil {
@@ -166,9 +173,11 @@ func (c *Controller) Enable(ctx context.Context, request VerificationRequest) er
 	c.snapshot.State = StateVerifying
 	c.snapshot.Proof = Proof{}
 	c.snapshot.LastError = nil
+	c.snapshot.PublicationError = nil
 	c.snapshot.UpdatedAt = c.config.Now().UTC()
 	c.publishEventLocked()
 	c.mu.Unlock()
+	c.publishMu.Unlock()
 
 	result := c.collect(verifyContext, request)
 	cancelVerify()
@@ -279,6 +288,14 @@ func (c *Controller) complete(token uint64, request VerificationRequest, result 
 		return ErrStaleGeneration
 	}
 	if result.err != nil {
+		if retryableVerificationError(result.err) && c.snapshot.Ready(c.config.Now()) {
+			c.snapshot.State = StateVerified
+			c.snapshot.LastError = result.err
+			c.snapshot.UpdatedAt = c.config.Now().UTC()
+			c.publishEventLocked()
+			c.mu.Unlock()
+			return result.err
+		}
 		if !c.snapshot.Proof.ExpiresAt.IsZero() && !c.snapshot.Proof.ExpiresAt.After(c.config.Now()) {
 			c.snapshot.State = StateExpired
 		} else {
@@ -293,19 +310,49 @@ func (c *Controller) complete(token uint64, request VerificationRequest, result 
 	}
 	c.snapshot.UpdatedAt = c.config.Now().UTC()
 	proof := c.snapshot.Proof
-	c.publishEventLocked()
 	c.mu.Unlock()
 	var published *Proof
 	if result.err == nil {
 		published = &proof
 	}
-	if err := c.config.Publish(context.Background(), published); err != nil {
+	if err := c.publishLocked(context.Background(), published); err != nil {
 		return err
 	}
 	return result.err
 }
 
+// Called with publishMu held; callbacks may inspect the snapshot.
+func (c *Controller) publishLocked(ctx context.Context, proof *Proof) error {
+	err := c.config.Publish(ctx, proof)
+	c.mu.Lock()
+	c.snapshot.PublicationError = err
+	c.snapshot.UpdatedAt = c.config.Now().UTC()
+	c.publishEventLocked()
+	c.mu.Unlock()
+	return err
+}
+
+func (c *Controller) retryPublication(ctx context.Context, token uint64) error {
+	c.publishMu.Lock()
+	defer c.publishMu.Unlock()
+	c.mu.RLock()
+	if c.closed || token != c.snapshot.Generation {
+		c.mu.RUnlock()
+		return ErrStaleGeneration
+	}
+	proof := c.snapshot.Proof
+	c.mu.RUnlock()
+	if proof.ExpiresAt.IsZero() {
+		return c.publishLocked(ctx, nil)
+	}
+	if !proof.ExpiresAt.After(c.config.Now()) {
+		return ErrExpired
+	}
+	return c.publishLocked(ctx, &proof)
+}
+
 func (c *Controller) maintain(ctx context.Context, token uint64) {
+	failures := 0
 	for {
 		c.mu.RLock()
 		if c.closed || token != c.snapshot.Generation || !c.snapshot.Requested {
@@ -313,9 +360,17 @@ func (c *Controller) maintain(ctx context.Context, token uint64) {
 			return
 		}
 		state, proof, request := c.snapshot.State, c.snapshot.Proof, cloneVerificationRequest(c.request)
+		lastError, publicationError := c.snapshot.LastError, c.snapshot.PublicationError
 		c.mu.RUnlock()
 		delay := c.config.RetryDelay
-		if state == StateVerified {
+		if lastError != nil || publicationError != nil {
+			failures++
+			delay = renewalRetryDelay(failures, c.config.RetryDelay)
+			if jittered := c.config.ReverifyJitter(delay); jittered > 0 && jittered <= delay {
+				delay = jittered
+			}
+		} else if state == StateVerified {
+			failures = 0
 			lead := c.config.ReverifyLead
 			if lead == 0 || lead >= proof.ExpiresAt.Sub(c.config.Now()) {
 				lead = proof.ExpiresAt.Sub(c.config.Now()) / 3
@@ -329,6 +384,9 @@ func (c *Controller) maintain(ctx context.Context, token uint64) {
 				delay = jittered
 			}
 		}
+		if !proof.ExpiresAt.IsZero() {
+			delay = min(delay, max(time.Duration(0), proof.ExpiresAt.Sub(c.config.Now())))
+		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -341,12 +399,30 @@ func (c *Controller) maintain(ctx context.Context, token uint64) {
 			c.mu.Unlock()
 			return
 		}
+		if !c.snapshot.Proof.ExpiresAt.IsZero() && !c.snapshot.Proof.ExpiresAt.After(c.config.Now()) {
+			c.mu.Unlock()
+			if err := c.complete(token, request, verificationResult{err: ErrExpired}); errors.Is(err, ErrStaleGeneration) {
+				return
+			}
+			continue
+		}
+		if publicationError != nil {
+			c.mu.Unlock()
+			if errors.Is(c.retryPublication(ctx, token), ErrStaleGeneration) {
+				return
+			}
+			continue
+		}
 		c.snapshot.State = StateVerifying
 		c.snapshot.UpdatedAt = c.config.Now().UTC()
 		c.publishEventLocked()
 		c.mu.Unlock()
-		attempt, cancel := context.WithTimeout(ctx, DefaultAttemptTTL)
-		if state != StateVerified && c.config.RefreshVerifiers != nil {
+		budget := DefaultAttemptTTL
+		if !proof.ExpiresAt.IsZero() {
+			budget = min(budget, max(time.Duration(0), proof.ExpiresAt.Sub(c.config.Now())))
+		}
+		attempt, cancel := context.WithTimeout(ctx, budget)
+		if (state != StateVerified || lastError != nil) && c.config.RefreshVerifiers != nil {
 			ids, err := c.config.RefreshVerifiers(attempt)
 			if err == nil {
 				next := cloneVerificationRequest(request)
@@ -370,6 +446,40 @@ func (c *Controller) maintain(ctx context.Context, token uint64) {
 			return
 		}
 	}
+}
+
+func renewalRetryDelay(failures int, ceiling time.Duration) time.Duration {
+	delay := min(5*time.Second, ceiling)
+	for n := 1; n < failures && delay < min(30*time.Second, ceiling); n++ {
+		delay = min(delay*2, min(30*time.Second, ceiling))
+	}
+	return delay
+}
+
+// Every joined cause must be transient; identity/protocol failures revoke immediately.
+func retryableVerificationError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, cause := range joined.Unwrap() {
+			if !retryableVerificationError(cause) {
+				return false
+			}
+		}
+		return true
+	}
+	if err == ErrUnreachable || err == ErrInsufficient || err == ErrRateLimited ||
+		err == context.DeadlineExceeded || err == io.EOF || err == io.ErrUnexpectedEOF ||
+		err == network.ErrReset || err == io.ErrClosedPipe || err == syscall.ECONNRESET ||
+		err == syscall.ECONNREFUSED || err == syscall.EPIPE || retryableWindowsSocketError(err) {
+		return true
+	}
+	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
+		return retryableVerificationError(wrapped.Unwrap())
+	}
+	var networkError net.Error
+	return errors.As(err, &networkError) && networkError.Timeout()
 }
 
 func (c *Controller) InvalidateNetwork(ctx context.Context, networkGeneration uint64) error {
@@ -397,7 +507,7 @@ func (c *Controller) InvalidateNetwork(ctx context.Context, networkGeneration ui
 	c.snapshot.UpdatedAt = c.config.Now().UTC()
 	c.publishEventLocked()
 	c.mu.Unlock()
-	return c.config.Publish(ctx, nil)
+	return c.withdrawLocked(ctx)
 }
 
 func (c *Controller) Disable(ctx context.Context) error {
@@ -422,7 +532,36 @@ func (c *Controller) Disable(ctx context.Context) error {
 	c.snapshot.UpdatedAt = c.config.Now().UTC()
 	c.publishEventLocked()
 	c.mu.Unlock()
-	return c.config.Publish(ctx, nil)
+	return c.withdrawLocked(ctx)
+}
+
+func (c *Controller) withdrawLocked(ctx context.Context) error {
+	err := c.publishLocked(ctx, nil)
+	if err == nil {
+		return nil
+	}
+	work, cancel := context.WithCancel(context.Background())
+	c.mu.Lock()
+	token := c.snapshot.Generation
+	c.cancelWork = cancel
+	c.mu.Unlock()
+	go func() {
+		defer cancel()
+		for failures := 1; ; failures++ {
+			t := time.NewTimer(renewalRetryDelay(failures, c.config.RetryDelay))
+			select {
+			case <-work.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+			err := c.retryPublication(work, token)
+			if err == nil || errors.Is(err, ErrStaleGeneration) {
+				return
+			}
+		}
+	}()
+	return err
 }
 
 func (c *Controller) Snapshot() Snapshot {

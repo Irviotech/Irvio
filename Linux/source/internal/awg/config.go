@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/amnezia-vpn/amneziawg-go/v3/device"
+
 	"github.com/pion/ice/v4"
 
 	"github.com/Irviodotnet/Irvio/internal/networkstate"
@@ -34,10 +36,19 @@ func (c Config) validate() error {
 	if err := c.Obfuscation.validate(); err != nil {
 		return err
 	}
+	if err := c.validateBSE(); err != nil {
+		return err
+	}
 	seenKeys := make(map[Key]struct{}, len(c.Peers))
 	seenRemotePeers := make(map[string]struct{}, len(c.Peers))
 	for _, peerConfig := range c.Peers {
+		if peerConfig.BSEOuterMTU != 0 && c.BSE == nil {
+			return ErrInvalidConfig
+		}
 		if err := validatePeerConfig(peerConfig, c.NetworkGeneration); err != nil {
+			return err
+		}
+		if err := c.validateBSEEndpoint(peerConfig.Endpoint); err != nil {
 			return err
 		}
 		if _, exists := seenKeys[peerConfig.PublicKey]; exists {
@@ -53,11 +64,18 @@ func (c Config) validate() error {
 }
 
 func (c ObfuscationConfig) validate() error {
+	if !c.HeaderProtection.isZero() {
+		for _, padding := range []uint16{c.InitPadding, c.ResponsePadding, c.CookiePadding, c.TransportPadding} {
+			if padding < 12 {
+				return fmt.Errorf("header protection requires S1-S4 >= 12: %w", ErrInvalidConfig)
+			}
+		}
+	}
 	if c.JunkMin > c.JunkMax {
 		return fmt.Errorf("AWG junk minimum exceeds maximum: %w", ErrInvalidConfig)
 	}
-	if c.TransportPadding != 0 {
-		return ErrTransportPaddingUnsupported
+	if uint32(c.TransportPadding) > device.MaxMessageSize-device.MessageTransportSize {
+		return fmt.Errorf("AWG S4 leaves no transport header/tag space: %w", ErrInvalidConfig)
 	}
 	for _, signature := range c.SignaturePackets {
 		if len(signature) > maxSignatureLen || strings.ContainsAny(signature, "\r\n\x00") {
@@ -68,6 +86,9 @@ func (c ObfuscationConfig) validate() error {
 }
 
 func validatePeerConfig(config PeerConfig, generation networkstate.Generation) error {
+	if config.BSEOuterMTU < 0 || config.BSEOuterMTU > 65535 {
+		return ErrInvalidConfig
+	}
 	if config.RemotePeer == "" || config.PublicKey.isZero() {
 		return ErrInvalidConfig
 	}

@@ -9,7 +9,9 @@ package rendezvous
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
@@ -29,11 +31,14 @@ type CountryResolverSnapshot struct {
 }
 
 type MMDBResolver struct {
-	mu     sync.RWMutex
-	path   string
-	reader *maxminddb.Reader
-	state  CountryResolverSnapshot
-	now    func() time.Time
+	reloadMu sync.Mutex
+	fileInfo os.FileInfo
+	closed   bool
+	mu       sync.RWMutex
+	path     string
+	reader   *maxminddb.Reader
+	state    CountryResolverSnapshot
+	now      func() time.Time
 }
 
 type mmdbCountryRecord struct {
@@ -59,11 +64,41 @@ func OpenMMDB(path string) (*MMDBResolver, error) {
 	return resolver, nil
 }
 
+// OpenReloadableMMDB keeps an unavailable database recoverable after installation.
+func OpenReloadableMMDB(path string) (*MMDBResolver, error) {
+	r := &MMDBResolver{path: path, now: time.Now}
+	return r, r.Reload(path)
+}
+
 func (r *MMDBResolver) Reload(path string) error {
 	if r == nil || path == "" {
 		return fmt.Errorf("%w: empty database path", ErrCountryDegraded)
 	}
-	next, err := maxminddb.Open(path)
+	r.reloadMu.Lock()
+	defer r.reloadMu.Unlock()
+	if r.closed {
+		return fmt.Errorf("GeoIP resolver is closed")
+	}
+	f, err := os.Open(path)
+	var data []byte
+	var info os.FileInfo
+	if err == nil {
+		info, err = f.Stat()
+		if err == nil && info.Size() > 64<<20 {
+			err = fmt.Errorf("GeoIP database too large")
+		}
+		if err == nil {
+			data, err = io.ReadAll(io.LimitReader(f, (64<<20)+1))
+			if len(data) > 64<<20 {
+				err = fmt.Errorf("GeoIP database too large")
+			}
+		}
+		f.Close()
+	}
+	var next *maxminddb.Reader
+	if err == nil {
+		next, err = maxminddb.OpenBytes(data)
+	}
 	if err != nil {
 		r.mu.Lock()
 		r.state.Degraded = true
@@ -79,6 +114,7 @@ func (r *MMDBResolver) Reload(path string) error {
 	previous := r.reader
 	r.reader = next
 	r.path = path
+	r.fileInfo = info
 	r.state = state
 	r.mu.Unlock()
 	if previous != nil {
@@ -96,6 +132,12 @@ func (r *MMDBResolver) Resolve(ctx context.Context, address netip.Addr) (Country
 	}
 	if err := ctx.Err(); err != nil {
 		return CountryObservation{}, err
+	}
+	r.mu.RLock()
+	path, previousInfo := r.path, r.fileInfo
+	r.mu.RUnlock()
+	if info, err := os.Stat(path); err == nil && (previousInfo == nil || !os.SameFile(previousInfo, info) || !info.ModTime().Equal(previousInfo.ModTime()) || info.Size() != previousInfo.Size()) {
+		_ = r.Reload(path)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -138,6 +180,9 @@ func (r *MMDBResolver) Close() error {
 	if r == nil {
 		return nil
 	}
+	r.reloadMu.Lock()
+	defer r.reloadMu.Unlock()
+	r.closed = true
 	r.mu.Lock()
 	previous := r.reader
 	r.reader = nil

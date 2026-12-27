@@ -95,6 +95,22 @@ func recoverWindowsDaemonJournals(ctx context.Context, directory string) error {
 	plane := filepath.Join(directory, "dataplane")
 	return withWindowsRecoveryDirectory(ctx, plane, func() error {
 		control := filepath.Join(plane, "control")
+		hostServices := filepath.Join(control, "host-services")
+		if err := withWindowsRecoveryDirectory(ctx, hostServices, func() error {
+			entries, err := os.ReadDir(hostServices)
+			if err != nil {
+				return err
+			}
+			for _, entry := range entries {
+				path := filepath.Join(hostServices, entry.Name())
+				if err := withWindowsRecoveryDirectory(ctx, path, func() error { return winfirewall.RecoverControl(path) }); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("recover private host services: %w", err)
+		}
 		if err := withWindowsRecoveryDirectory(ctx, control, func() error { return winfirewall.RecoverControl(control) }); err != nil {
 			return fmt.Errorf("recover Windows Exit control: %w", err)
 		}

@@ -30,6 +30,10 @@ enum Method {
   METHOD_GET_TRAFFIC_STATS = 16;
   METHOD_GET_PRIVATE_STATE = 17;
   METHOD_PRIVATE_COMMAND = 18;
+  METHOD_GET_SPLIT_TUNNEL = 19;
+  METHOD_SET_SPLIT_TUNNEL = 20;
+  METHOD_GET_GEOIP_UPDATE = 21;
+  METHOD_UPDATE_GEOIP = 22;
 }
 
 enum ResultCode {
@@ -104,6 +108,7 @@ message Request {
   GetAvailableCountriesRequest get_available_countries = 15;
   PrivateCommand private_command = 16;
   GetPrivateStateRequest get_private_state = 17;
+  SplitTunnelPolicy split_tunnel_policy = 18;
 }
 
 message Hello {
@@ -113,6 +118,8 @@ message Hello {
   string product_version = 4;
   string core_version = 5;
   bool private_network_supported = 6;
+  bool split_tunnel_supported = 7;
+  bool geoip_update_supported = 8;
 }
 
 message Response {
@@ -130,7 +137,26 @@ message Response {
     TrafficStats traffic_stats = 17;
     PrivateState private_state = 18;
     PrivateCommandResult private_result = 19;
+    SplitTunnelState split_tunnel_state = 20;
+    GeoIPUpdateState geoip_update_state = 21;
   }
+}
+
+message GeoIPUpdateState {
+  bool running = 1;
+  bool completed = 2;
+  string error = 3;
+}
+
+message SplitTunnelPolicy {
+  bool enabled = 1;
+  repeated string domains = 2;
+}
+
+message SplitTunnelState {
+  SplitTunnelPolicy saved = 1;
+  bool active_enabled = 2;
+  bool pending_next_connection = 3;
 }
 
 enum PrivateAction {
@@ -145,6 +171,7 @@ enum PrivateAction {
   PRIVATE_ACTION_CANCEL_ENROLLMENT = 8;
   PRIVATE_ACTION_CONNECT = 9;
   PRIVATE_ACTION_SET_PERSISTENT_HOSTING = 10;
+  PRIVATE_ACTION_SET_HOST_ACCESS = 11;
 }
 
 message PrivateCommand {
@@ -156,6 +183,7 @@ message PrivateCommand {
   uint32 lifetime_seconds = 6;
   bool hosting = 7;
   bool auto_approve = 8;
+  bool allow_host_access = 9;
 }
 
 message PrivateTarget {
@@ -168,6 +196,7 @@ message PrivateMember {
   string name = 2;
   bool allowed = 3;
   optional bool connected = 4;
+  bool allow_host_access = 5;
 }
 
 message PrivateInvitation {
@@ -198,6 +227,7 @@ message PrivateState {
   uint32 invitation_count = 11;
   uint32 enrollment_count = 12;
   bool persistent_hosting = 13;
+  string host_access_address = 14;
 }
 
 message GetPrivateStateRequest {

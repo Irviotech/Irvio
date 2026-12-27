@@ -8,6 +8,7 @@ package rendezvous
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/netip"
 	"time"
@@ -45,6 +46,8 @@ func candidateToProto(candidate Candidate) (*irviov1.BrokeredCandidate, error) {
 	return message, nil
 }
 
+var errCandidateExpired = fmt.Errorf("%w: candidate expired", ErrInvalid)
+
 func CandidateFromProto(message *irviov1.BrokeredCandidate, now time.Time) (Candidate, error) {
 	if message == nil || len(message.SignedAnnouncement) == 0 || len(message.SignedAnnouncement) > MaxDescriptorSize ||
 		len(message.OwnerReceipts) == 0 || len(message.OwnerReceipts) > MaxOwnerRoutes ||
@@ -60,12 +63,19 @@ func CandidateFromProto(message *irviov1.BrokeredCandidate, now time.Time) (Cand
 		return Candidate{}, fmt.Errorf("%w: descriptor signer", ErrWrongPeer)
 	}
 	descriptor, err := VerifyDescriptor(message.SignedAnnouncement, subject, now)
+	if errors.Is(err, protocol.ErrAnnouncementExpired) {
+		var payload protocol.AnnouncementRecord
+		if err := payload.UnmarshalRecord(envelope.RawPayload); err != nil {
+			return Candidate{}, err
+		}
+		descriptor, err = VerifyDescriptor(message.SignedAnnouncement, subject, time.Unix(payload.Announcement.ExpiresAtUnix, 0).Add(-time.Nanosecond))
+	}
 	if err != nil {
 		return Candidate{}, err
 	}
 	candidate := Candidate{Descriptor: descriptor}
 	for _, signed := range message.OwnerReceipts {
-		receipt, err := VerifyReceiptAny(signed, now)
+		receipt, err := verifyReceiptAny(signed, now, true)
 		if err != nil {
 			return Candidate{}, err
 		}
@@ -85,7 +95,29 @@ func CandidateFromProto(message *irviov1.BrokeredCandidate, now time.Time) (Cand
 	if err := validateCandidate(candidate); err != nil {
 		return Candidate{}, err
 	}
-	return candidate, nil
+	return freshPublicRoutes(candidate, now)
+}
+
+// Authenticate all bindings first; an expired owner cannot invalidate an independent live route.
+func freshPublicRoutes(candidate Candidate, now time.Time) (Candidate, error) {
+	if !time.Unix(candidate.Descriptor.Announcement.ExpiresAtUnix, 0).After(now) {
+		return Candidate{}, errCandidateExpired
+	}
+	live := Candidate{Descriptor: candidate.Descriptor}
+	for _, r := range candidate.Receipts {
+		if r.Receipt.ExpiresAt.After(now) {
+			live.Receipts = append(live.Receipts, r)
+		}
+	}
+	for _, route := range candidate.Routes {
+		if _, ok := candidateReceipt(live, route); ok {
+			live.Routes = append(live.Routes, route)
+		}
+	}
+	if len(live.Routes) == 0 {
+		return Candidate{}, errCandidateExpired
+	}
+	return live, nil
 }
 
 func validateCandidate(candidate Candidate) error {

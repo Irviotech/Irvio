@@ -36,59 +36,56 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final status = controller.status;
-    return Padding(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.l10n.text('diagnostics'),
-            style: Theme.of(context).textTheme.headlineSmall,
+      children: [
+        Text(
+          context.l10n.text('diagnostics'),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 16),
+        IrvioPanel(
+          child: Column(
+            children: [
+              _DiagnosticRow(
+                label: context.l10n.text('daemonStatus'),
+                value: controller.daemonAvailable
+                    ? context.l10n.text('running')
+                    : context.l10n.text('unavailable'),
+                healthy: controller.daemonAvailable,
+              ),
+              _DiagnosticRow(
+                label: context.l10n.text('currentState'),
+                value: context.l10n.connectionState(status.state),
+              ),
+              _DiagnosticRow(
+                label: context.l10n.text('selectedCountry'),
+                value: status.countryCode.isEmpty
+                    ? '—'
+                    : context.l10n.countryName(status.countryCode),
+              ),
+              _DiagnosticRow(
+                label: context.l10n.text('connectionUptime'),
+                value: formatConnectionUptime(
+                  status.connectedSince,
+                  DateTime.now(),
+                ),
+              ),
+              _DiagnosticRow(
+                label: context.l10n.text('localApi'),
+                value: controller.hello == null
+                    ? '—'
+                    : '${controller.hello!.serverMajor}.${controller.hello!.serverMinor}',
+              ),
+              _DiagnosticRow(
+                label: context.l10n.text('lastError'),
+                value: status.errorMessage ?? controller.apiError ?? '—',
+                last: true,
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          IrvioPanel(
-            child: Column(
-              children: [
-                _DiagnosticRow(
-                  label: context.l10n.text('daemonStatus'),
-                  value: controller.daemonAvailable
-                      ? context.l10n.text('running')
-                      : context.l10n.text('unavailable'),
-                  healthy: controller.daemonAvailable,
-                ),
-                _DiagnosticRow(
-                  label: context.l10n.text('currentState'),
-                  value: context.l10n.connectionState(status.state),
-                ),
-                _DiagnosticRow(
-                  label: context.l10n.text('selectedCountry'),
-                  value: status.countryCode.isEmpty
-                      ? '—'
-                      : context.l10n.countryName(status.countryCode),
-                ),
-                _DiagnosticRow(
-                  label: context.l10n.text('connectionUptime'),
-                  value: formatConnectionUptime(
-                    status.connectedSince,
-                    DateTime.now(),
-                  ),
-                ),
-                _DiagnosticRow(
-                  label: context.l10n.text('localApi'),
-                  value: controller.hello == null
-                      ? '—'
-                      : '${controller.hello!.serverMajor}.${controller.hello!.serverMinor}',
-                ),
-                _DiagnosticRow(
-                  label: context.l10n.text('lastError'),
-                  value: status.errorMessage ?? controller.apiError ?? '—',
-                  last: true,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -109,26 +106,39 @@ class _DiagnosticRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: last ? 0 : 13),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 125,
-          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-        ),
-        if (healthy != null) ...[
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.only(top: 5, right: 8),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: healthy! ? const Color(0xFF43DF6D) : Colors.redAccent,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 300)
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 4),
+              Text(value),
+            ],
+          );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 125,
+              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
             ),
-          ),
-        ],
-        Expanded(child: Text(value)),
-      ],
+            if (healthy != null) ...[
+              Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsets.only(top: 5, right: 8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: healthy! ? const Color(0xFF43DF6D) : Colors.redAccent,
+                ),
+              ),
+            ],
+            Expanded(child: Text(value)),
+          ],
+        );
+      },
     ),
   );
 }

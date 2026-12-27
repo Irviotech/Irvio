@@ -56,7 +56,8 @@ type Service struct {
 	authorizeSample SampleAuthorizer
 	logger          *slog.Logger
 	timeout         time.Duration
-	semaphore       chan struct{}
+	handshakes      chan struct{}
+	rpcSlots        chan struct{}
 	admission       *requestAdmission
 	enrollmentSlots chan struct{}
 
@@ -69,6 +70,7 @@ type Service struct {
 	closed   bool
 	streams  map[network.Stream]struct{}
 	channels map[peer.ID]*registrationChannel
+	opening  map[peer.ID]bool
 	pending  map[RequestID]pendingSignal
 }
 
@@ -82,8 +84,10 @@ type pendingSignal struct {
 type registrationChannel struct {
 	stream  network.Stream
 	owner   Owner
-	write   sync.Mutex
+	write   registrationWriter
 	private bool
+	context context.Context
+	timeout time.Duration
 }
 
 func NewService(options ServiceOptions) (*Service, error) {
@@ -124,7 +128,9 @@ func newService(options ServiceOptions, private bool) (*Service, error) {
 		host: options.Host, registry: options.Registry, forwarder: options.Forwarder, sampler: options.RemoteSampler,
 		authorizeSample: options.AuthorizeSample,
 		logger:          options.Logger,
-		timeout:         options.StreamTimeout, semaphore: make(chan struct{}, options.MaxHandlers), admission: admission,
+		timeout:         options.StreamTimeout, admission: admission,
+		handshakes: make(chan struct{}, options.MaxHandlers), rpcSlots: make(chan struct{}, options.MaxHandlers),
+		opening: make(map[peer.ID]bool),
 		context: ctx, cancel: cancel, streams: make(map[network.Stream]struct{}),
 		channels:        make(map[peer.ID]*registrationChannel),
 		pending:         make(map[RequestID]pendingSignal),
@@ -147,6 +153,16 @@ func newService(options ServiceOptions, private bool) (*Service, error) {
 	return service, nil
 }
 
+// An admitted registration transfers out of the handshake pool before acknowledging the Exit.
+func (s *Service) tryHandshake() func() {
+	select {
+	case s.handshakes <- struct{}{}:
+		return sync.OnceFunc(func() { <-s.handshakes })
+	default:
+		return nil
+	}
+}
+
 func (s *Service) handle(stream network.Stream) {
 	if !s.track(stream) {
 		_ = stream.Reset()
@@ -156,15 +172,14 @@ func (s *Service) handle(stream network.Stream) {
 		s.untrack(stream)
 		s.wg.Done()
 	}()
-	select {
-	case s.semaphore <- struct{}{}:
-		defer func() { <-s.semaphore }()
-	default:
+	_ = stream.SetDeadline(time.Now().Add(s.timeout))
+	release := s.tryHandshake()
+	if release == nil {
 		s.writeError(stream, nil, irviov1.RendezvousErrorCode_RENDEZVOUS_ERROR_CODE_BUSY, "service busy")
 		_ = stream.Close()
 		return
 	}
-	_ = stream.SetDeadline(time.Now().Add(s.timeout))
+	defer release()
 	frame, err := ReadFrame(stream)
 	if err != nil {
 		s.writeError(stream, nil, irviov1.RendezvousErrorCode_RENDEZVOUS_ERROR_CODE_INVALID_REQUEST, "invalid frame")
@@ -185,9 +200,20 @@ func (s *Service) handle(stream network.Stream) {
 		_ = stream.Close()
 		return
 	}
+	if registration, ok := frame.Message.(*irviov1.RendezvousFrame_Register); ok {
+		s.handleRegistrationWithLocator(stream, registration.Register, [32]byte{}, release)
+		return
+	}
+	release()
+	select {
+	case s.rpcSlots <- struct{}{}:
+		defer func() { <-s.rpcSlots }()
+	default:
+		s.writeRegistryError(stream, nil, ErrBusy)
+		_ = stream.Close()
+		return
+	}
 	switch message := frame.Message.(type) {
-	case *irviov1.RendezvousFrame_Register:
-		s.handleRegistration(stream, message.Register)
 	case *irviov1.RendezvousFrame_GetCandidates:
 		s.handleGet(stream, message.GetCandidates)
 	case *irviov1.RendezvousFrame_SampleLocal:
@@ -209,13 +235,12 @@ func (s *Service) handleAvailableCountries(stream network.Stream) {
 		s.untrack(stream)
 		s.wg.Done()
 	}()
-	select {
-	case s.semaphore <- struct{}{}:
-		defer func() { <-s.semaphore }()
-	default:
+	release := s.tryHandshake()
+	if release == nil {
 		_ = stream.Reset()
 		return
 	}
+	defer release()
 	_ = stream.SetDeadline(time.Now().Add(s.timeout))
 	frame, err := readAvailableCountriesFrame(stream)
 	if err != nil {
@@ -225,6 +250,14 @@ func (s *Service) handleAvailableCountries(stream network.Stream) {
 	request, ok := frame.Message.(*irviov1.AvailableCountriesFrame_Request)
 	if !ok || request.Request.GetProtocolVersion() != ProtocolVersion ||
 		!s.admission.Allow(stream.Conn().RemotePeer(), stream.Conn().RemoteMultiaddr(), admitGET) {
+		_ = stream.Reset()
+		return
+	}
+	release()
+	select {
+	case s.rpcSlots <- struct{}{}:
+		defer func() { <-s.rpcSlots }()
+	default:
 		_ = stream.Reset()
 		return
 	}
@@ -238,11 +271,7 @@ func (s *Service) handleAvailableCountries(stream network.Stream) {
 	_ = stream.Close()
 }
 
-func (s *Service) handleRegistration(stream network.Stream, message *irviov1.RendezvousRegister) {
-	s.handleRegistrationWithLocator(stream, message, [32]byte{})
-}
-
-func (s *Service) handleRegistrationWithLocator(stream network.Stream, message *irviov1.RendezvousRegister, locator [32]byte) {
+func (s *Service) handleRegistrationWithLocator(stream network.Stream, message *irviov1.RendezvousRegister, locator [32]byte, releaseHandshake func()) {
 	remote := stream.Conn().RemotePeer()
 	id, err := registrationID(message.GetRegistrationId())
 	if err != nil || message.GetProtocolVersion() != ProtocolVersion || len(message.GetSignedAnnouncement()) == 0 {
@@ -261,8 +290,14 @@ func (s *Service) handleRegistrationWithLocator(stream network.Stream, message *
 		_ = stream.Reset()
 		return
 	}
+	if !s.reserveChannel(remote) {
+		s.writeRegistryError(stream, nil, ErrBusy)
+		_ = stream.Close()
+		return
+	}
 	registration, err := s.registry.register(s.context, remote, id, token, message.SignedAnnouncement, observed, locator)
 	if err != nil {
+		s.finishChannel(remote, nil)
 		s.writeRegistryError(stream, nil, err)
 		_ = stream.Close()
 		return
@@ -275,11 +310,12 @@ func (s *Service) handleRegistrationWithLocator(stream network.Stream, message *
 			"fresh_registrations", s.registry.Snapshot().Fresh,
 		)
 	}
-	channel := &registrationChannel{stream: stream, owner: registration.Owner, private: s.registry.private}
-	previous := s.installChannel(remote, channel)
+	channel := &registrationChannel{stream: stream, owner: registration.Owner, private: s.registry.private, context: s.context, timeout: s.registry.config.PendingTimeout}
+	previous := s.finishChannel(remote, channel)
 	if previous != nil {
 		_ = previous.stream.Reset()
 	}
+	releaseHandshake()
 	defer func() {
 		s.removeChannel(remote, channel)
 		s.registry.ChannelClosed(channel.owner)
@@ -375,7 +411,7 @@ func (s *Service) handleGet(stream network.Stream, message *irviov1.RendezvousGe
 		_ = stream.Close()
 		return
 	}
-	candidates, err := s.registry.Sample(message.Country, int(message.Limit), excluded)
+	candidates, err := s.registry.sample(message.Country, int(message.Limit), excluded, stream.Conn().RemotePeer())
 	if err != nil {
 		s.writeRegistryError(stream, requestID[:], err)
 		_ = stream.Close()
@@ -386,7 +422,12 @@ func (s *Service) handleGet(stream network.Stream, message *irviov1.RendezvousGe
 	var remoteErr error
 	partial := false
 	if s.sampler != nil {
-		ctx, cancel := context.WithTimeout(s.context, s.timeout)
+		needed, budget := int(message.Limit)-localCount, s.timeout
+		if needed == 0 {
+			// Keep remote diversity when promptly available, without blocking a full local batch.
+			needed, budget = int(message.Limit), min(budget, candidateMergeGrace)
+		}
+		ctx, cancel := context.WithTimeout(s.context, budget)
 		defer cancel()
 		exclude := make([]peer.ID, 0, len(excluded)+len(candidates))
 		for value := range excluded {
@@ -396,9 +437,16 @@ func (s *Service) handleGet(stream network.Stream, message *irviov1.RendezvousGe
 			exclude = append(exclude, candidate.Descriptor.Subject)
 		}
 		remote, remotePartial, sampleErr := s.sampler.SampleRemote(
-			ctx, stream.Conn().RemotePeer(), message.Country, int(message.Limit), exclude,
+			ctx, stream.Conn().RemotePeer(), message.Country, needed, truncatePeers(exclude, MaxExcludedPeers),
 		)
 		remoteErr = sampleErr
+		filtered := remote[:0]
+		for _, c := range remote {
+			if _, skip := excluded[c.Descriptor.Subject]; !skip && c.Descriptor.Subject != stream.Conn().RemotePeer() && c.SatisfiesCountry(message.Country) {
+				filtered = append(filtered, c)
+			}
+		}
+		remote = filtered
 		remoteCount = len(remote)
 		partial = remotePartial || remoteErr != nil
 		if merged, mergeErr := MergeCandidates(append(candidates, remote...)...); mergeErr == nil {
@@ -655,9 +703,11 @@ func observedStreamAddress(address ma.Multiaddr, policy ObservedIPPolicy) (netip
 }
 
 func (channel *registrationChannel) writeFrame(frame *irviov1.RendezvousFrame) error {
-	channel.write.Lock()
-	defer channel.write.Unlock()
-	return writeProtoFrameLimit(channel.stream, frame, frameLimit(channel.private))
+	ctx := channel.context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return channel.write.write(ctx, channel.stream, frame, frameLimit(channel.private), channel.timeout)
 }
 
 func (s *Service) track(stream network.Stream) bool {
@@ -677,18 +727,44 @@ func (s *Service) untrack(stream network.Stream) {
 	s.mu.Unlock()
 }
 
-func (s *Service) installChannel(remote peer.ID, channel *registrationChannel) *registrationChannel {
+// Reserve a peer seat across validation and replacement, including while its old stream closes.
+func (s *Service) reserveChannel(remote peer.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.opening[remote] {
+		return false
+	}
+	if _, exists := s.channels[remote]; !exists {
+		if len(s.channels) >= s.registry.config.MaxRegistrations {
+			return false
+		}
+		s.channels[remote] = nil
+	}
+	s.opening[remote] = true
+	return true
+}
+
+func (s *Service) finishChannel(remote peer.ID, channel *registrationChannel) *registrationChannel {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := s.channels[remote]
-	s.channels[remote] = channel
+	delete(s.opening, remote)
+	if channel != nil {
+		s.channels[remote] = channel
+	} else if previous == nil {
+		delete(s.channels, remote)
+	}
 	return previous
 }
 
 func (s *Service) removeChannel(remote peer.ID, channel *registrationChannel) {
 	s.mu.Lock()
 	if s.channels[remote] == channel {
-		delete(s.channels, remote)
+		if s.opening[remote] {
+			s.channels[remote] = nil
+		} else {
+			delete(s.channels, remote)
+		}
 	}
 	s.mu.Unlock()
 }

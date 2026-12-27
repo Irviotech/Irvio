@@ -44,18 +44,11 @@ class _ConnectionControlState extends State<ConnectionControl>
     duration: const Duration(milliseconds: 1450),
   );
 
-  IrvioConnectionState get _displayState {
-    if (widget.disconnectPending) return IrvioConnectionState.disconnecting;
-    // Local request feedback only: never replace an authoritative active state.
-    if (widget.connectPending &&
-        (widget.status.state == IrvioConnectionState.disconnected ||
-            widget.status.state == IrvioConnectionState.noExit ||
-            widget.status.state == IrvioConnectionState.noNetwork ||
-            widget.status.state == IrvioConnectionState.error)) {
-      return IrvioConnectionState.connecting;
-    }
-    return widget.status.state;
-  }
+  IrvioConnectionState get _displayState => displayedConnectionState(
+    widget.status.state,
+    widget.connectPending,
+    widget.disconnectPending,
+  );
 
   bool get _busy => switch (_displayState) {
     IrvioConnectionState.connecting ||
@@ -92,6 +85,12 @@ class _ConnectionControlState extends State<ConnectionControl>
     final state = _displayState;
     final presentation = _presentation(widget.status, state, strings);
     final glow = connectionGlowForState(state);
+    final color = _glowColor(glow);
+    final idle = glow == ConnectionGlowCategory.idle;
+    final boost = _hovering && widget.enabled ? .07 : 0.0;
+    final strength = Theme.of(context).brightness == Brightness.dark
+        ? 1.0
+        : .70;
     final busy = _busy;
     final circleAction = state == IrvioConnectionState.disconnecting
         ? null
@@ -111,18 +110,26 @@ class _ConnectionControlState extends State<ConnectionControl>
       children: [
         AnimatedContainer(
           key: Key('connection-glow-${glow.name}'),
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            boxShadow: glow == ConnectionGlowCategory.none
-                ? const []
-                : [
-                    BoxShadow(
-                      color: _glowColor(glow).withValues(alpha: .16),
-                      blurRadius: 46,
-                      spreadRadius: 5,
-                    ),
-                  ],
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(
+                  alpha: ((idle ? .21 : .27) + boost) * strength,
+                ),
+                blurRadius: 13,
+                spreadRadius: 1,
+              ),
+              BoxShadow(
+                color: color.withValues(
+                  alpha: ((idle ? .13 : .19) + boost) * strength,
+                ),
+                blurRadius: 38,
+                spreadRadius: 5,
+              ),
+            ],
           ),
           child: Semantics(
             button: circleAction != null,
@@ -206,11 +213,11 @@ class _Presentation {
   final IconData icon;
 }
 
-enum ConnectionGlowCategory { none, blue, green, amber, red }
+enum ConnectionGlowCategory { idle, blue, green, amber, red }
 
 ConnectionGlowCategory connectionGlowForState(IrvioConnectionState state) =>
     switch (state) {
-      IrvioConnectionState.disconnected => ConnectionGlowCategory.none,
+      IrvioConnectionState.disconnected => ConnectionGlowCategory.idle,
       IrvioConnectionState.connecting => ConnectionGlowCategory.blue,
       IrvioConnectionState.hosting => ConnectionGlowCategory.blue,
       IrvioConnectionState.connected => ConnectionGlowCategory.green,
@@ -222,7 +229,7 @@ ConnectionGlowCategory connectionGlowForState(IrvioConnectionState state) =>
     };
 
 Color _glowColor(ConnectionGlowCategory glow) => switch (glow) {
-  ConnectionGlowCategory.none => Colors.transparent,
+  ConnectionGlowCategory.idle => irvioBlue,
   ConnectionGlowCategory.blue => irvioConnectingBlue,
   ConnectionGlowCategory.green => irvioGreen,
   ConnectionGlowCategory.amber => irvioAmber,
@@ -345,4 +352,21 @@ class _RingPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.rotating != rotating ||
       oldDelegate.phase != phase;
+}
+
+IrvioConnectionState displayedConnectionState(
+  IrvioConnectionState state,
+  bool connectPending,
+  bool disconnectPending,
+) {
+  if (disconnectPending) return IrvioConnectionState.disconnecting;
+  // Local request feedback only: never replace an authoritative active state.
+  if (connectPending &&
+      (state == IrvioConnectionState.disconnected ||
+          state == IrvioConnectionState.noExit ||
+          state == IrvioConnectionState.noNetwork ||
+          state == IrvioConnectionState.error)) {
+    return IrvioConnectionState.connecting;
+  }
+  return state;
 }

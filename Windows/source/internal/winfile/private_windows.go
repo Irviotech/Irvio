@@ -31,6 +31,15 @@ type Directory struct {
 
 // OpenDirectory creates only the final directory and never repairs an existing ACL.
 func OpenDirectory(path string, create bool) (*Directory, error) {
+	return openDirectory(path, create, "")
+}
+
+// CreateInstallerDirectory creates a fresh admin-owned stage, never trusting the interactive user's ACE.
+func CreateInstallerDirectory(path string) (*Directory, error) {
+	return openDirectory(path, true, "S-1-5-32-544")
+}
+
+func openDirectory(path string, create bool, owner string) (*Directory, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil || path == "" {
 		return nil, ErrUnsafe
@@ -49,6 +58,9 @@ func OpenDirectory(path string, create bool) (*Directory, error) {
 		return nil, err
 	}
 	user := tokenUser.User.Sid.String()
+	if owner != "" {
+		user = owner
+	}
 	sd, err := privateDescriptor(user, true)
 	if err != nil {
 		return nil, err
@@ -56,6 +68,9 @@ func OpenDirectory(path string, create bool) (*Directory, error) {
 	disposition := uint32(windows.FILE_OPEN)
 	if create {
 		disposition = windows.FILE_OPEN_IF
+	}
+	if owner != "" {
+		disposition = windows.FILE_CREATE
 	}
 	handle, err := openNative(0, `\??\`+absolute, windows.FILE_GENERIC_READ, disposition,
 		windows.FILE_DIRECTORY_FILE, sd)

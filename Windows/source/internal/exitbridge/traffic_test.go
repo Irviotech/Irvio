@@ -76,13 +76,13 @@ func TestTrafficSeparatesOwnSharedControlAndRetiredPackets(t *testing.T) {
 			t.Fatal(err)
 		}
 		receive(t, readAsync(b))
-		if got := totals.Snapshot(); got != (TrafficSnapshot{29 * generation, 29 * generation, 29 * generation}) {
+		if got := totals.Snapshot(); got != (TrafficSnapshot{29 * generation, 29 * generation, 87 * generation}) {
 			t.Fatalf("generation %d totals=%+v", generation, got)
 		}
 		if err := b.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if got := totals.Snapshot(); got != (TrafficSnapshot{29 * generation, 29 * generation, 29 * generation}) {
+		if got := totals.Snapshot(); got != (TrafficSnapshot{29 * generation, 29 * generation, 87 * generation}) {
 			t.Fatalf("cleanup lost totals: %+v", got)
 		}
 	}

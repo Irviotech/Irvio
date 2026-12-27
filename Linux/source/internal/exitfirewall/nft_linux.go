@@ -320,7 +320,7 @@ func (i *nftInstallation) SetWANPath(ctx context.Context, name string, ipv4, ipv
 	}
 	forwardReplacements := map[string][]expr.Any{
 		"accept-hydra-wan": append(append(ifaceMatch(expr.MetaKeyIIFNAME, next.TUNName), ifaceMatch(expr.MetaKeyOIFNAME, name)...), trafficstats.Reference(), &expr.Counter{}, &expr.Verdict{Kind: expr.VerdictAccept}),
-		"accept-wan-reply": append(append(append(ifaceMatch(expr.MetaKeyIIFNAME, name), ifaceMatch(expr.MetaKeyOIFNAME, next.TUNName)...), conntrackEstablished()...), &expr.Counter{}, &expr.Verdict{Kind: expr.VerdictAccept}),
+		"accept-wan-reply": append(append(append(ifaceMatch(expr.MetaKeyIIFNAME, name), ifaceMatch(expr.MetaKeyOIFNAME, next.TUNName)...), conntrackEstablished()...), trafficstats.Reference(), &expr.Counter{}, &expr.Verdict{Kind: expr.VerdictAccept}),
 	}
 	forwardSeen := make(map[string]bool, len(forwardReplacements))
 	for index, rule := range forwardRules {
@@ -666,7 +666,7 @@ func buildRules(policy Policy, table *nftables.Table, input, forward, nat *nftab
 	add(forward, "drop-hydra-other", append(ifaceMatch(expr.MetaKeyIIFNAME, policy.TUNName), &expr.Verdict{Kind: expr.VerdictDrop})...)
 	reply := append(ifaceMatch(expr.MetaKeyIIFNAME, policy.WANName), ifaceMatch(expr.MetaKeyOIFNAME, policy.TUNName)...)
 	reply = append(reply, conntrackEstablished()...)
-	reply = append(reply, &expr.Verdict{Kind: expr.VerdictAccept})
+	reply = append(reply, trafficstats.Reference(), &expr.Verdict{Kind: expr.VerdictAccept})
 	add(forward, "accept-wan-reply", reply...)
 	add(forward, "drop-to-hydra", append(ifaceMatch(expr.MetaKeyOIFNAME, policy.TUNName), &expr.Verdict{Kind: expr.VerdictDrop})...)
 	rules = append(rules, buildNATRules(policy, table, nat)...)

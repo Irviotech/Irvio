@@ -61,11 +61,13 @@ type Config struct {
 	TunnelControlRulePriority int
 
 	ProtectIPv4 bool
-	ProtectIPv6 bool
-	RejectIPv4  bool
-	RejectIPv6  bool
-	OuterIPv4   bool
-	OuterIPv6   bool
+	// SelectedOnly leaves ordinary destinations in the main table until explicitly selected.
+	SelectedOnly bool
+	ProtectIPv6  bool
+	RejectIPv4   bool
+	RejectIPv6   bool
+	OuterIPv4    bool
+	OuterIPv6    bool
 	// ForwardedTUNName routes downstream traffic to WAN before client protection; empty means client-only.
 	ForwardedTUNName string
 	WANIPv4          WANPath

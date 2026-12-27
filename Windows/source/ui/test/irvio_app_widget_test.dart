@@ -166,9 +166,13 @@ void main() {
       find.byKey(const Key('connection-glow-blue')),
     );
     final decoration = glow.decoration! as BoxDecoration;
+    expect(decoration.boxShadow, hasLength(2));
+    for (final layer in decoration.boxShadow!) {
+      expect(layer.color.withValues(alpha: 1), icon.color);
+    }
     expect(
-      decoration.boxShadow!.single.color,
-      icon.color!.withValues(alpha: .16),
+      decoration.boxShadow!.first.color.a,
+      greaterThan(decoration.boxShadow!.last.color.a),
     );
     final ring = find
         .descendant(
@@ -684,7 +688,14 @@ void main() {
       const IrvioStatus.disconnected(),
     );
     final icon = find.byKey(const Key('connection-center-icon'));
-    final circle = find.byKey(const Key('connection-glow-none'));
+    final circle = find.byKey(const Key('connection-glow-idle'));
+    final halo =
+        tester.widget<AnimatedContainer>(circle).decoration! as BoxDecoration;
+    expect(halo.boxShadow, hasLength(2));
+    expect(
+      halo.boxShadow!.last.blurRadius,
+      greaterThan(halo.boxShadow!.first.blurRadius),
+    );
     final label = find.text('CONNECT');
     expect(
       (tester.getCenter(icon).dy - tester.getCenter(circle).dy).abs(),

@@ -67,6 +67,7 @@ type exitDataPlane struct {
 }
 
 type dualRoleUpstream struct {
+	bseProfile sessionBSEProfile
 	token      uint64
 	remote     peer.ID
 	key        awg.Key
@@ -74,6 +75,7 @@ type dualRoleUpstream struct {
 	generation networkstate.Generation
 	routing    *linuxroute.Manager
 	control    io.Closer
+	selected   io.Closer
 	controlDst []netip.Prefix
 }
 
@@ -201,7 +203,8 @@ func (p *exitDataPlane) ActivateLease(ctx context.Context, lease tunnellease.Lea
 		return err
 	}
 	if err := p.transport.AddPeer(awg.PeerConfig{
-		RemotePeer: pending.remote, PublicKey: pending.key, Endpoint: pending.endpoint,
+		BSEOuterMTU: pending.bseOuterMTU,
+		RemotePeer:  pending.remote, PublicKey: pending.key, Endpoint: pending.endpoint,
 		AllowedIPs: leaseAddresses(lease),
 	}); err != nil {
 		_ = pending.ice.Close()
@@ -212,13 +215,18 @@ func (p *exitDataPlane) ActivateLease(ctx context.Context, lease tunnellease.Lea
 		ice: pending.ice, attempt: pending.attempt,
 	}
 	p.resources[lease.ID] = resource
+	if err := p.refreshHostAccessLocked(ctx); err != nil {
+		resource.revoking = true
+		return errors.Join(err, p.transport.RemovePeer(pending.key), pending.ice.Close())
+	}
 	if p.upstream != nil {
 		routes, routeErr := p.tunnelControlRoutesLocked(nil)
 		if routeErr == nil {
 			routeErr = p.upstream.routing.ReconcileTunnelControl(routes)
 		}
 		if routeErr != nil {
-			delete(p.resources, lease.ID)
+			resource.revoking = true
+			routeErr = errors.Join(routeErr, p.refreshHostAccessLocked(ctx))
 			removeErr := p.transport.RemovePeer(pending.key)
 			if errors.Is(removeErr, awg.ErrPeerNotFound) || errors.Is(removeErr, awg.ErrClosed) {
 				removeErr = nil
@@ -261,6 +269,10 @@ func (p *exitDataPlane) ensureTransportLocked(generation *transportgen.Generatio
 	if p.transport != nil && p.generation == generation.ID() {
 		return nil
 	}
+	resolved, err := limitBSEToGeneration(awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE}, generation)
+	if err != nil {
+		return err
+	}
 	if p.transport != nil {
 		if p.upstream != nil {
 			if err := p.closeUpstreamLocked(p.upstream); err != nil {
@@ -278,7 +290,7 @@ func (p *exitDataPlane) ensureTransportLocked(generation *transportgen.Generatio
 	}
 	transport, err := awg.NewTransport(awg.Config{
 		Mux: generation.Mux(), NetworkGeneration: generation.ID(), TUN: borrowed,
-		PrivateKey: p.config.PrivateKey, Obfuscation: p.config.Obfuscation,
+		PrivateKey: p.config.PrivateKey, Obfuscation: resolved.Obfuscation, BSE: resolved.BSE,
 		MaxPeers: awg.DefaultMaxPeers,
 	})
 	if err != nil {
@@ -295,6 +307,9 @@ func (p *exitDataPlane) ensureTransportLocked(generation *transportgen.Generatio
 
 // Install stages the upstream peer on the shared Exit-owned TUN/AWG without disrupting downstream peers.
 func (p *exitDataPlane) Install(_ context.Context, request InstallRequest) (io.Closer, error) {
+	if _, err := request.BSEProfile.resolve(awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE}); err != nil {
+		return nil, err
+	}
 	if request.LocalPeer.String() != p.config.LocalPeer.String() || request.RemotePeer == "" || request.Transport == nil ||
 		request.ICE == nil || request.RemoteAWGKey == (awg.Key{}) || request.RemoteAWGKeyEpoch == 0 ||
 		request.SelectedEndpoint.RemotePeer != request.RemotePeer ||
@@ -407,7 +422,7 @@ func (p *exitDataPlane) promoteUpstream(ctx context.Context, request InstallRequ
 	}
 	if previous := p.upstream; previous != nil {
 		if previous.generation == current.ID() && previous.remote == request.RemotePeer && previous.key == request.RemoteAWGKey &&
-			previous.lease.ID == request.Lease.ID {
+			previous.lease.ID == request.Lease.ID && previous.bseProfile == request.BSEProfile {
 			if err := p.transport.UpdatePeerEndpoint(previous.key, request.SelectedEndpoint); err != nil {
 				return err
 			}
@@ -460,7 +475,7 @@ func (p *exitDataPlane) promoteUpstream(ctx context.Context, request InstallRequ
 			_ = p.tun.RemoveAddresses(addresses)
 		}
 	}()
-	if err := p.transport.AddPeer(clientPeerConfig(request)); err != nil {
+	if err := installSessionPeer(p.transport, clientPeerConfig(request), request.BSEProfile, awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE}); err != nil {
 		return err
 	}
 	peerAdded := true
@@ -499,14 +514,24 @@ func (p *exitDataPlane) promoteUpstream(ctx context.Context, request InstallRequ
 	}
 	routeConfig.TunnelControl = nil
 	routeConfig.TunnelControlRoutes = routes
+	routeConfig.SelectedOnly = request.SelectedRouting != nil
 	routing, control, err := configureSessionRoutes(ctx, routeConfig, request.BeforeUserRoutes)
 	if err != nil {
 		return err
 	}
+	var selected io.Closer
+	if request.SelectedRouting != nil {
+		selected, err = activateSelectedRoutes(ctx, request.SelectedRouting, routing, request)
+		if err != nil {
+			return errors.Join(err, closeOptional(control), routing.Close())
+		}
+	}
 	p.upstream = &dualRoleUpstream{
-		token: token, remote: request.RemotePeer, key: request.RemoteAWGKey,
+		bseProfile: request.BSEProfile,
+		token:      token, remote: request.RemotePeer, key: request.RemoteAWGKey,
 		lease: request.Lease, generation: current.ID(), routing: routing, control: control,
 		controlDst: append([]netip.Prefix(nil), request.TunnelControl...),
+		selected:   selected,
 	}
 	configured = true
 	return nil
@@ -522,7 +547,7 @@ func (p *exitDataPlane) closeUpstreamLocked(value *dualRoleUpstream) error {
 	}
 	result := errors.Join(
 		closeOptional(value.control), p.firewall.SetLocalTunnelAddresses(context.Background(), nil),
-		value.routing.Close(), removeErr, p.tun.RemoveAddresses(leaseAddresses(value.lease)),
+		closeOptional(value.selected), value.routing.Close(), removeErr, p.tun.RemoveAddresses(leaseAddresses(value.lease)),
 	)
 	if result == nil {
 		p.upstream = nil
@@ -638,6 +663,10 @@ func (p *exitDataPlane) RevokeLease(_ context.Context, lease tunnellease.Lease, 
 	}
 	if resource != nil {
 		resource.revoking = true
+		if err := p.refreshHostAccessLocked(context.Background()); err != nil {
+			p.mu.Unlock()
+			return err
+		}
 		if p.upstream != nil {
 			routes, routeErr := p.tunnelControlRoutesLocked(nil)
 			if routeErr == nil {

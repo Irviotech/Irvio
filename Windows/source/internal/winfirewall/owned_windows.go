@@ -9,6 +9,7 @@ package winfirewall
 import (
 	"errors"
 	"fmt"
+	"github.com/Irviodotnet/Irvio/internal/hostaccess"
 	"net/netip"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,7 @@ type controlScope struct {
 	Pool                   netip.Prefix
 	Physical               bool   `json:",omitempty"`
 	Protocol               uint32 `json:",omitempty"`
+	HostService            bool   `json:",omitempty"`
 }
 
 type controlRecord struct {
@@ -76,7 +78,7 @@ func openOwnedRule(directory string, construct func(windows.GUID) (*Control, err
 	if err != nil {
 		return fail(err)
 	}
-	s := controlScope{Owner: c.owner, Tunnel: c.guid, Application: c.application, Interface: c.iface, Endpoint: c.endpoint, Pool: c.pool, Physical: c.physical, Protocol: c.protocol}
+	s := controlScope{Owner: c.owner, Tunnel: c.guid, Application: c.application, Interface: c.iface, Endpoint: c.endpoint, Pool: c.pool, Physical: c.physical, Protocol: c.protocol, HostService: c.hostService}
 	return &OwnedControl{rule: c, scope: s, journal: j}, nil
 }
 
@@ -149,6 +151,10 @@ func recoverControl(j controlJournal) error {
 }
 
 func (s controlScope) control() *Control {
+	if s.HostService {
+		return &Control{owner: s.Owner, name: "IRVIO.HostService." + s.Owner.String(), application: s.Application, iface: s.Interface,
+			guid: s.Tunnel, endpoint: s.Endpoint, pool: s.Pool, hostService: true, description: "IRVIO private host service v1; tunnel=" + s.Tunnel.String()}
+	}
 	if s.Physical {
 		return &Control{owner: s.Owner, name: "IRVIO.Inbound." + s.Owner.String(), application: s.Application, iface: s.Interface,
 			guid: s.Tunnel, endpoint: s.Endpoint, physical: true, protocol: s.Protocol, description: "IRVIO physical inbound v1; interface=" + s.Tunnel.String()}
@@ -165,6 +171,9 @@ func validateControlRecord(r controlRecord) error {
 		return nil
 	}
 	s := r.Rule
+	if s.HostService && (s.Physical || !hostaccess.AllowsTCP(s.Endpoint.Port()) || s.Pool.Bits() != 32 || s.Pool.Addr() == s.Endpoint.Addr()) {
+		return fmt.Errorf("invalid host service scope")
+	}
 	if s.Owner == (windows.GUID{}) || s.Tunnel == (windows.GUID{}) || !filepath.IsAbs(s.Application) ||
 		len(s.Application) > 4096 || len(s.Interface) == 0 || len(s.Interface) > 256 || strings.ContainsAny(s.Application+s.Interface, "\x00\r\n") {
 		return fmt.Errorf("invalid firewall journal identity")
@@ -176,7 +185,7 @@ func validateControlRecord(r controlRecord) error {
 		return nil
 	}
 	if s.Protocol != 0 || !s.Endpoint.Addr().Is4() || !s.Endpoint.Addr().IsPrivate() || s.Endpoint.Port() == 0 ||
-		!s.Pool.IsValid() || !s.Pool.Addr().Is4() || !s.Pool.Addr().IsPrivate() || s.Pool != s.Pool.Masked() || s.Pool.Bits() < 16 || !s.Pool.Contains(s.Endpoint.Addr()) {
+		!s.Pool.IsValid() || !s.Pool.Addr().Is4() || !s.Pool.Addr().IsPrivate() || s.Pool != s.Pool.Masked() || s.Pool.Bits() < 16 || (!s.HostService && !s.Pool.Contains(s.Endpoint.Addr())) {
 		return fmt.Errorf("invalid control firewall journal scope")
 	}
 	return nil

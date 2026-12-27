@@ -28,6 +28,13 @@ func TestPrivateRuntimePrepareRealReboot(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{hostDNS: true, realReboot: true})
 }
 
+func TestBSE2ControlledPrivateRuntimePrepareRealReboot(t *testing.T) {
+	if os.Getenv("IRVIO_PRIVATE_REAL_REBOOT") != "1" || os.Getenv("IRVIO_PRIVATE_HOST_DNS") != "1" {
+		t.Skip("requires explicit disposable host reboot acceptance")
+	}
+	testPrivateRuntime(t, privateRuntimeCase{hostDNS: true, realReboot: true, bse: true, controlledBSE: true})
+}
+
 func holdPrivateForReboot(t *testing.T, ctx context.Context, lab *lab, api *localapi.Client, base, hostID string) {
 	t.Helper()
 	path := os.Getenv("IRVIO_PRIVATE_REBOOT_EVIDENCE")

@@ -1,9 +1,3 @@
-// IRVIO Project
-// Copyright (C) 2026 IRVIO Project contributors
-// SPDX-License-Identifier: AGPL-3.0-only
-// https://irvio.net
-// irvio@proton.me
-
 // This is a generated file - do not edit.
 //
 // Generated from irvio/local/v1/control.proto.
@@ -44,6 +38,10 @@ const Method$json = {
     {'1': 'METHOD_GET_TRAFFIC_STATS', '2': 16},
     {'1': 'METHOD_GET_PRIVATE_STATE', '2': 17},
     {'1': 'METHOD_PRIVATE_COMMAND', '2': 18},
+    {'1': 'METHOD_GET_SPLIT_TUNNEL', '2': 19},
+    {'1': 'METHOD_SET_SPLIT_TUNNEL', '2': 20},
+    {'1': 'METHOD_GET_GEOIP_UPDATE', '2': 21},
+    {'1': 'METHOD_UPDATE_GEOIP', '2': 22},
   ],
 };
 
@@ -58,7 +56,9 @@ final $typed_data.Uint8List methodDescriptor = $convert.base64Decode(
     'SE9EX0dFTkVSQVRFX0JPT1RTVFJBUF9CVU5ETEUQDBIZChVNRVRIT0RfREVMRVRFX1BST0ZJTE'
     'UQDRIiCh5NRVRIT0RfR0VUX0FWQUlMQUJMRV9DT1VOVFJJRVMQDhITCg9NRVRIT0RfU0hVVERP'
     'V04QDxIcChhNRVRIT0RfR0VUX1RSQUZGSUNfU1RBVFMQEBIcChhNRVRIT0RfR0VUX1BSSVZBVE'
-    'VfU1RBVEUQERIaChZNRVRIT0RfUFJJVkFURV9DT01NQU5EEBI=');
+    'VfU1RBVEUQERIaChZNRVRIT0RfUFJJVkFURV9DT01NQU5EEBISGwoXTUVUSE9EX0dFVF9TUExJ'
+    'VF9UVU5ORUwQExIbChdNRVRIT0RfU0VUX1NQTElUX1RVTk5FTBAUEhsKF01FVEhPRF9HRVRfR0'
+    'VPSVBfVVBEQVRFEBUSFwoTTUVUSE9EX1VQREFURV9HRU9JUBAW');
 
 @$core.Deprecated('Use resultCodeDescriptor instead')
 const ResultCode$json = {
@@ -183,6 +183,7 @@ const PrivateAction$json = {
     {'1': 'PRIVATE_ACTION_CANCEL_ENROLLMENT', '2': 8},
     {'1': 'PRIVATE_ACTION_CONNECT', '2': 9},
     {'1': 'PRIVATE_ACTION_SET_PERSISTENT_HOSTING', '2': 10},
+    {'1': 'PRIVATE_ACTION_SET_HOST_ACCESS', '2': 11},
   ],
 };
 
@@ -195,7 +196,8 @@ final $typed_data.Uint8List privateActionDescriptor = $convert.base64Decode(
     'Q0VMX0lOVklUQVRJT04QBRIgChxQUklWQVRFX0FDVElPTl9SRVZPS0VfTUVNQkVSEAYSIAocUF'
     'JJVkFURV9BQ1RJT05fUkVNT1ZFX1RBUkdFVBAHEiQKIFBSSVZBVEVfQUNUSU9OX0NBTkNFTF9F'
     'TlJPTExNRU5UEAgSGgoWUFJJVkFURV9BQ1RJT05fQ09OTkVDVBAJEikKJVBSSVZBVEVfQUNUSU'
-    '9OX1NFVF9QRVJTSVNURU5UX0hPU1RJTkcQCg==');
+    '9OX1NFVF9QRVJTSVNURU5UX0hPU1RJTkcQChIiCh5QUklWQVRFX0FDVElPTl9TRVRfSE9TVF9B'
+    'Q0NFU1MQCw==');
 
 @$core.Deprecated('Use envelopeDescriptor instead')
 const Envelope$json = {
@@ -329,6 +331,14 @@ const Request$json = {
       '6': '.hydra.local.v1.GetPrivateStateRequest',
       '10': 'getPrivateState'
     },
+    {
+      '1': 'split_tunnel_policy',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.hydra.local.v1.SplitTunnelPolicy',
+      '10': 'splitTunnelPolicy'
+    },
   ],
 };
 
@@ -349,7 +359,8 @@ final $typed_data.Uint8List requestDescriptor = $convert.base64Decode(
     'Z2V0QXZhaWxhYmxlQ291bnRyaWVzEkcKD3ByaXZhdGVfY29tbWFuZBgQIAEoCzIeLmh5ZHJhLm'
     'xvY2FsLnYxLlByaXZhdGVDb21tYW5kUg5wcml2YXRlQ29tbWFuZBJSChFnZXRfcHJpdmF0ZV9z'
     'dGF0ZRgRIAEoCzImLmh5ZHJhLmxvY2FsLnYxLkdldFByaXZhdGVTdGF0ZVJlcXVlc3RSD2dldF'
-    'ByaXZhdGVTdGF0ZQ==');
+    'ByaXZhdGVTdGF0ZRJRChNzcGxpdF90dW5uZWxfcG9saWN5GBIgASgLMiEuaHlkcmEubG9jYWwu'
+    'djEuU3BsaXRUdW5uZWxQb2xpY3lSEXNwbGl0VHVubmVsUG9saWN5');
 
 @$core.Deprecated('Use helloDescriptor instead')
 const Hello$json = {
@@ -373,6 +384,20 @@ const Hello$json = {
       '5': 8,
       '10': 'privateNetworkSupported'
     },
+    {
+      '1': 'split_tunnel_supported',
+      '3': 7,
+      '4': 1,
+      '5': 8,
+      '10': 'splitTunnelSupported'
+    },
+    {
+      '1': 'geoip_update_supported',
+      '3': 8,
+      '4': 1,
+      '5': 8,
+      '10': 'geoipUpdateSupported'
+    },
   ],
 };
 
@@ -382,8 +407,9 @@ final $typed_data.Uint8List helloDescriptor = $convert.base64Decode(
     'J2ZXJfYXBpX21pbm9yGAIgASgNUg5zZXJ2ZXJBcGlNaW5vchIwChRuZWdvdGlhdGVkX2FwaV9t'
     'aW5vchgDIAEoDVISbmVnb3RpYXRlZEFwaU1pbm9yEicKD3Byb2R1Y3RfdmVyc2lvbhgEIAEoCV'
     'IOcHJvZHVjdFZlcnNpb24SIQoMY29yZV92ZXJzaW9uGAUgASgJUgtjb3JlVmVyc2lvbhI6Chlw'
-    'cml2YXRlX25ldHdvcmtfc3VwcG9ydGVkGAYgASgIUhdwcml2YXRlTmV0d29ya1N1cHBvcnRlZA'
-    '==');
+    'cml2YXRlX25ldHdvcmtfc3VwcG9ydGVkGAYgASgIUhdwcml2YXRlTmV0d29ya1N1cHBvcnRlZB'
+    'I0ChZzcGxpdF90dW5uZWxfc3VwcG9ydGVkGAcgASgIUhRzcGxpdFR1bm5lbFN1cHBvcnRlZBI0'
+    'ChZnZW9pcF91cGRhdGVfc3VwcG9ydGVkGAggASgIUhRnZW9pcFVwZGF0ZVN1cHBvcnRlZA==');
 
 @$core.Deprecated('Use responseDescriptor instead')
 const Response$json = {
@@ -489,6 +515,24 @@ const Response$json = {
       '9': 0,
       '10': 'privateResult'
     },
+    {
+      '1': 'split_tunnel_state',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.hydra.local.v1.SplitTunnelState',
+      '9': 0,
+      '10': 'splitTunnelState'
+    },
+    {
+      '1': 'geoip_update_state',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.hydra.local.v1.GeoIPUpdateState',
+      '9': 0,
+      '10': 'geoipUpdateState'
+    },
   ],
   '8': [
     {'1': 'payload'},
@@ -511,8 +555,70 @@ final $typed_data.Uint8List responseDescriptor = $convert.base64Decode(
     'oNdHJhZmZpY19zdGF0cxgRIAEoCzIcLmh5ZHJhLmxvY2FsLnYxLlRyYWZmaWNTdGF0c0gAUgx0'
     'cmFmZmljU3RhdHMSQwoNcHJpdmF0ZV9zdGF0ZRgSIAEoCzIcLmh5ZHJhLmxvY2FsLnYxLlByaX'
     'ZhdGVTdGF0ZUgAUgxwcml2YXRlU3RhdGUSTQoOcHJpdmF0ZV9yZXN1bHQYEyABKAsyJC5oeWRy'
-    'YS5sb2NhbC52MS5Qcml2YXRlQ29tbWFuZFJlc3VsdEgAUg1wcml2YXRlUmVzdWx0QgkKB3BheW'
-    'xvYWQ=');
+    'YS5sb2NhbC52MS5Qcml2YXRlQ29tbWFuZFJlc3VsdEgAUg1wcml2YXRlUmVzdWx0ElAKEnNwbG'
+    'l0X3R1bm5lbF9zdGF0ZRgUIAEoCzIgLmh5ZHJhLmxvY2FsLnYxLlNwbGl0VHVubmVsU3RhdGVI'
+    'AFIQc3BsaXRUdW5uZWxTdGF0ZRJQChJnZW9pcF91cGRhdGVfc3RhdGUYFSABKAsyIC5oeWRyYS'
+    '5sb2NhbC52MS5HZW9JUFVwZGF0ZVN0YXRlSABSEGdlb2lwVXBkYXRlU3RhdGVCCQoHcGF5bG9h'
+    'ZA==');
+
+@$core.Deprecated('Use geoIPUpdateStateDescriptor instead')
+const GeoIPUpdateState$json = {
+  '1': 'GeoIPUpdateState',
+  '2': [
+    {'1': 'running', '3': 1, '4': 1, '5': 8, '10': 'running'},
+    {'1': 'completed', '3': 2, '4': 1, '5': 8, '10': 'completed'},
+    {'1': 'error', '3': 3, '4': 1, '5': 9, '10': 'error'},
+  ],
+};
+
+/// Descriptor for `GeoIPUpdateState`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List geoIPUpdateStateDescriptor = $convert.base64Decode(
+    'ChBHZW9JUFVwZGF0ZVN0YXRlEhgKB3J1bm5pbmcYASABKAhSB3J1bm5pbmcSHAoJY29tcGxldG'
+    'VkGAIgASgIUgljb21wbGV0ZWQSFAoFZXJyb3IYAyABKAlSBWVycm9y');
+
+@$core.Deprecated('Use splitTunnelPolicyDescriptor instead')
+const SplitTunnelPolicy$json = {
+  '1': 'SplitTunnelPolicy',
+  '2': [
+    {'1': 'enabled', '3': 1, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'domains', '3': 2, '4': 3, '5': 9, '10': 'domains'},
+  ],
+};
+
+/// Descriptor for `SplitTunnelPolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List splitTunnelPolicyDescriptor = $convert.base64Decode(
+    'ChFTcGxpdFR1bm5lbFBvbGljeRIYCgdlbmFibGVkGAEgASgIUgdlbmFibGVkEhgKB2RvbWFpbn'
+    'MYAiADKAlSB2RvbWFpbnM=');
+
+@$core.Deprecated('Use splitTunnelStateDescriptor instead')
+const SplitTunnelState$json = {
+  '1': 'SplitTunnelState',
+  '2': [
+    {
+      '1': 'saved',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.hydra.local.v1.SplitTunnelPolicy',
+      '10': 'saved'
+    },
+    {'1': 'active_enabled', '3': 2, '4': 1, '5': 8, '10': 'activeEnabled'},
+    {
+      '1': 'pending_next_connection',
+      '3': 3,
+      '4': 1,
+      '5': 8,
+      '10': 'pendingNextConnection'
+    },
+  ],
+};
+
+/// Descriptor for `SplitTunnelState`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List splitTunnelStateDescriptor = $convert.base64Decode(
+    'ChBTcGxpdFR1bm5lbFN0YXRlEjcKBXNhdmVkGAEgASgLMiEuaHlkcmEubG9jYWwudjEuU3BsaX'
+    'RUdW5uZWxQb2xpY3lSBXNhdmVkEiUKDmFjdGl2ZV9lbmFibGVkGAIgASgIUg1hY3RpdmVFbmFi'
+    'bGVkEjYKF3BlbmRpbmdfbmV4dF9jb25uZWN0aW9uGAMgASgIUhVwZW5kaW5nTmV4dENvbm5lY3'
+    'Rpb24=');
 
 @$core.Deprecated('Use privateCommandDescriptor instead')
 const PrivateCommand$json = {
@@ -533,6 +639,7 @@ const PrivateCommand$json = {
     {'1': 'lifetime_seconds', '3': 6, '4': 1, '5': 13, '10': 'lifetimeSeconds'},
     {'1': 'hosting', '3': 7, '4': 1, '5': 8, '10': 'hosting'},
     {'1': 'auto_approve', '3': 8, '4': 1, '5': 8, '10': 'autoApprove'},
+    {'1': 'allow_host_access', '3': 9, '4': 1, '5': 8, '10': 'allowHostAccess'},
   ],
 };
 
@@ -543,7 +650,8 @@ final $typed_data.Uint8List privateCommandDescriptor = $convert.base64Decode(
     'aWQYAyABKAlSDGludml0YXRpb25JZBISCgRuYW1lGAQgASgJUgRuYW1lEicKD2ludml0YXRpb2'
     '5fbGluaxgFIAEoCVIOaW52aXRhdGlvbkxpbmsSKQoQbGlmZXRpbWVfc2Vjb25kcxgGIAEoDVIP'
     'bGlmZXRpbWVTZWNvbmRzEhgKB2hvc3RpbmcYByABKAhSB2hvc3RpbmcSIQoMYXV0b19hcHByb3'
-    'ZlGAggASgIUgthdXRvQXBwcm92ZQ==');
+    'ZlGAggASgIUgthdXRvQXBwcm92ZRIqChFhbGxvd19ob3N0X2FjY2VzcxgJIAEoCFIPYWxsb3dI'
+    'b3N0QWNjZXNz');
 
 @$core.Deprecated('Use privateTargetDescriptor instead')
 const PrivateTarget$json = {
@@ -575,6 +683,7 @@ const PrivateMember$json = {
       '10': 'connected',
       '17': true
     },
+    {'1': 'allow_host_access', '3': 5, '4': 1, '5': 8, '10': 'allowHostAccess'},
   ],
   '8': [
     {'1': '_connected'},
@@ -585,7 +694,8 @@ const PrivateMember$json = {
 final $typed_data.Uint8List privateMemberDescriptor = $convert.base64Decode(
     'Cg1Qcml2YXRlTWVtYmVyEhcKB3BlZXJfaWQYASABKAlSBnBlZXJJZBISCgRuYW1lGAIgASgJUg'
     'RuYW1lEhgKB2FsbG93ZWQYAyABKAhSB2FsbG93ZWQSIQoJY29ubmVjdGVkGAQgASgISABSCWNv'
-    'bm5lY3RlZIgBAUIMCgpfY29ubmVjdGVk');
+    'bm5lY3RlZIgBARIqChFhbGxvd19ob3N0X2FjY2VzcxgFIAEoCFIPYWxsb3dIb3N0QWNjZXNzQg'
+    'wKCl9jb25uZWN0ZWQ=');
 
 @$core.Deprecated('Use privateInvitationDescriptor instead')
 const PrivateInvitation$json = {
@@ -684,6 +794,13 @@ const PrivateState$json = {
       '5': 8,
       '10': 'persistentHosting'
     },
+    {
+      '1': 'host_access_address',
+      '3': 14,
+      '4': 1,
+      '5': 9,
+      '10': 'hostAccessAddress'
+    },
   ],
 };
 
@@ -699,8 +816,8 @@ final $typed_data.Uint8List privateStateDescriptor = $convert.base64Decode(
     'lvbhgIIAEoBFIIcmV2aXNpb24SIQoMdGFyZ2V0X2NvdW50GAkgASgNUgt0YXJnZXRDb3VudBIh'
     'CgxtZW1iZXJfY291bnQYCiABKA1SC21lbWJlckNvdW50EikKEGludml0YXRpb25fY291bnQYCy'
     'ABKA1SD2ludml0YXRpb25Db3VudBIpChBlbnJvbGxtZW50X2NvdW50GAwgASgNUg9lbnJvbGxt'
-    'ZW50Q291bnQSLQoScGVyc2lzdGVudF9ob3N0aW5nGA0gASgIUhFwZXJzaXN0ZW50SG9zdGluZw'
-    '==');
+    'ZW50Q291bnQSLQoScGVyc2lzdGVudF9ob3N0aW5nGA0gASgIUhFwZXJzaXN0ZW50SG9zdGluZx'
+    'IuChNob3N0X2FjY2Vzc19hZGRyZXNzGA4gASgJUhFob3N0QWNjZXNzQWRkcmVzcw==');
 
 @$core.Deprecated('Use getPrivateStateRequestDescriptor instead')
 const GetPrivateStateRequest$json = {

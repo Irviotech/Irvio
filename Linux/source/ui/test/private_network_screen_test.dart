@@ -137,6 +137,76 @@ void main() {
     expect(privatePeerLabel(a, [a, b]), isNot(privatePeerLabel(b, [a, b])));
   });
 
+  for (final savedTarget in [true, false]) {
+    testWidgets('active friend survives navigation (saved=$savedTarget)', (
+      tester,
+    ) async {
+      final client = _PrivateClient()
+        ..currentStatus = const IrvioStatus(
+          state: IrvioConnectionState.connected,
+          privateTargetPeerId: 'friend',
+        )
+        ..privateState = wire.PrivateState(
+          members: [
+            wire.PrivateMember(peerId: 'previous-guest', allowed: true),
+          ],
+          targets: savedTarget ? [wire.PrivateTarget(peerId: 'friend')] : [],
+        );
+      final app = await pump(tester, client);
+      for (final page in [IrvioPage.settings, IrvioPage.logs]) {
+        app.selectPage(page);
+        await tester.pumpAndSettle();
+        app.selectPage(IrvioPage.privateNetwork);
+        await tester.pumpAndSettle();
+        expect(find.byType(ConnectionControl), findsOneWidget);
+        final control = tester.widget<ConnectionControl>(
+          find.byType(ConnectionControl),
+        );
+        expect(control.status.state, IrvioConnectionState.connected);
+        expect(control.enabled, isTrue);
+        final selector = tester.widget<PrivatePeerSelector>(
+          find.byType(PrivatePeerSelector),
+        );
+        expect(selector.selected, 'friend');
+        expect(selector.targets.any((t) => t.peerId == 'friend'), isTrue);
+      }
+      expect(client.commands, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      app.dispose();
+    });
+  }
+
+  testWidgets('host access checkbox targets only its friend', (tester) async {
+    final client = _PrivateClient()
+      ..privateState = wire.PrivateState(
+        hostingWanted: true,
+        hostAccessAddress: '10.17.0.1',
+        members: [
+          wire.PrivateMember(peerId: 'friend-a', allowed: true),
+          wire.PrivateMember(peerId: 'friend-b', allowed: true),
+        ],
+      );
+    final app = await pump(tester, client);
+    final boxes = find.byType(Checkbox);
+    expect(boxes, findsNWidgets(2));
+    expect(tester.widget<Checkbox>(boxes.at(0)).value, false);
+    expect(tester.widget<Checkbox>(boxes.at(1)).value, false);
+    await tester.ensureVisible(boxes.first);
+    await tester.tap(boxes.first);
+    await tester.pumpAndSettle();
+    final commands = client.commands
+        .where(
+          (c) => c.action == wire.PrivateAction.PRIVATE_ACTION_SET_HOST_ACCESS,
+        )
+        .toList();
+    expect(commands, hasLength(1));
+    expect(commands.single.peerId, 'friend-a');
+    expect(commands.single.allowHostAccess, true);
+    expect(tester.widget<Checkbox>(boxes.at(1)).value, false);
+    await tester.pumpWidget(const SizedBox.shrink());
+    app.dispose();
+  });
+
   testWidgets('sharing hints, aligned actions and revoke confirmation', (
     tester,
   ) async {
@@ -429,6 +499,13 @@ void main() {
       await tester.tap(find.text(app.strings.text('privateShareChoice')));
       await tester.pumpAndSettle();
       expect(find.text(app.strings.text('privateStartHosting')), findsNothing);
+      expect(
+        find.byKey(const Key('private-invitation-host-access')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('private-create-invitation')));
+      await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
       await tester.tap(find.text(app.strings.text('cancel')).last);
       await tester.pumpAndSettle();
@@ -648,6 +725,18 @@ void main() {
       expect(client.commands.single.hosting, isTrue);
       client.hostingGate!.complete();
       await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsNothing);
+      expect(client.commands, hasLength(1));
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const Key('private-invitation-host-access')),
+            )
+            .value,
+        false,
+      );
+      await tester.tap(find.byKey(const Key('private-create-invitation')));
+      await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
       expect(client.commands, hasLength(2));
       await tester.tap(find.text(app.strings.text('cancel')).last);
@@ -702,6 +791,8 @@ void main() {
     final app = await pump(tester, client);
     await tester.tap(find.text(app.strings.text('privateShareChoice')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('private-create-invitation')));
+    await tester.pumpAndSettle();
     expect(client.commands.map((value) => value.action), [
       wire.PrivateAction.PRIVATE_ACTION_CONNECT,
       wire.PrivateAction.PRIVATE_ACTION_CREATE_INVITATION,
@@ -716,6 +807,34 @@ void main() {
     expect(find.byType(QrImageView), findsNothing);
     expect(find.text('Save invitation QR'), findsNothing);
     expect(find.text('irvio-private:v1:test-secret'), findsNothing);
+    app.dispose();
+  });
+
+  testWidgets('host permission is chosen for each invitation and resets', (
+    tester,
+  ) async {
+    final client = _PrivateClient()
+      ..privateState = wire.PrivateState(hostingWanted: true);
+    final app = await pump(tester, client);
+    await tester.tap(find.byKey(const Key('private-invite-more')));
+    await tester.pumpAndSettle();
+    final option = find.byKey(const Key('private-invitation-host-access'));
+    expect(tester.widget<CheckboxListTile>(option).value, false);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('private-create-invitation')));
+    await tester.pumpAndSettle();
+    expect(client.commands.last.allowHostAccess, true);
+    expect(find.byType(QrImageView), findsOneWidget);
+    await tester.tap(find.text(app.strings.text('cancel')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('private-invite-more')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(option).value, false);
+    final count = client.commands.length;
+    await tester.tap(find.text(app.strings.text('cancel')).last);
+    await tester.pumpAndSettle();
+    expect(client.commands.length, count);
     app.dispose();
   });
 

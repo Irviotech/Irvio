@@ -1,9 +1,3 @@
-// IRVIO Project
-// Copyright (C) 2026 IRVIO Project contributors
-// SPDX-License-Identifier: AGPL-3.0-only
-// https://irvio.net
-// irvio@proton.me
-
 // This is a generated file - do not edit.
 //
 // Generated from irvio/local/v1/control.proto.
@@ -181,6 +175,7 @@ class Request extends $pb.GeneratedMessage {
     GetAvailableCountriesRequest? getAvailableCountries,
     PrivateCommand? privateCommand,
     GetPrivateStateRequest? getPrivateState,
+    SplitTunnelPolicy? splitTunnelPolicy,
   }) {
     final result = create();
     if (method != null) result.method = method;
@@ -198,6 +193,7 @@ class Request extends $pb.GeneratedMessage {
       result.getAvailableCountries = getAvailableCountries;
     if (privateCommand != null) result.privateCommand = privateCommand;
     if (getPrivateState != null) result.getPrivateState = getPrivateState;
+    if (splitTunnelPolicy != null) result.splitTunnelPolicy = splitTunnelPolicy;
     return result;
   }
 
@@ -236,6 +232,8 @@ class Request extends $pb.GeneratedMessage {
         subBuilder: PrivateCommand.create)
     ..aOM<GetPrivateStateRequest>(17, _omitFieldNames ? '' : 'getPrivateState',
         subBuilder: GetPrivateStateRequest.create)
+    ..aOM<SplitTunnelPolicy>(18, _omitFieldNames ? '' : 'splitTunnelPolicy',
+        subBuilder: SplitTunnelPolicy.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -373,6 +371,17 @@ class Request extends $pb.GeneratedMessage {
   void clearGetPrivateState() => $_clearField(17);
   @$pb.TagNumber(17)
   GetPrivateStateRequest ensureGetPrivateState() => $_ensure(10);
+
+  @$pb.TagNumber(18)
+  SplitTunnelPolicy get splitTunnelPolicy => $_getN(11);
+  @$pb.TagNumber(18)
+  set splitTunnelPolicy(SplitTunnelPolicy value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSplitTunnelPolicy() => $_has(11);
+  @$pb.TagNumber(18)
+  void clearSplitTunnelPolicy() => $_clearField(18);
+  @$pb.TagNumber(18)
+  SplitTunnelPolicy ensureSplitTunnelPolicy() => $_ensure(11);
 }
 
 class Hello extends $pb.GeneratedMessage {
@@ -383,6 +392,8 @@ class Hello extends $pb.GeneratedMessage {
     $core.String? productVersion,
     $core.String? coreVersion,
     $core.bool? privateNetworkSupported,
+    $core.bool? splitTunnelSupported,
+    $core.bool? geoipUpdateSupported,
   }) {
     final result = create();
     if (serverApiMajor != null) result.serverApiMajor = serverApiMajor;
@@ -393,6 +404,10 @@ class Hello extends $pb.GeneratedMessage {
     if (coreVersion != null) result.coreVersion = coreVersion;
     if (privateNetworkSupported != null)
       result.privateNetworkSupported = privateNetworkSupported;
+    if (splitTunnelSupported != null)
+      result.splitTunnelSupported = splitTunnelSupported;
+    if (geoipUpdateSupported != null)
+      result.geoipUpdateSupported = geoipUpdateSupported;
     return result;
   }
 
@@ -418,6 +433,8 @@ class Hello extends $pb.GeneratedMessage {
     ..aOS(4, _omitFieldNames ? '' : 'productVersion')
     ..aOS(5, _omitFieldNames ? '' : 'coreVersion')
     ..aOB(6, _omitFieldNames ? '' : 'privateNetworkSupported')
+    ..aOB(7, _omitFieldNames ? '' : 'splitTunnelSupported')
+    ..aOB(8, _omitFieldNames ? '' : 'geoipUpdateSupported')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -491,6 +508,24 @@ class Hello extends $pb.GeneratedMessage {
   $core.bool hasPrivateNetworkSupported() => $_has(5);
   @$pb.TagNumber(6)
   void clearPrivateNetworkSupported() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get splitTunnelSupported => $_getBF(6);
+  @$pb.TagNumber(7)
+  set splitTunnelSupported($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasSplitTunnelSupported() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearSplitTunnelSupported() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get geoipUpdateSupported => $_getBF(7);
+  @$pb.TagNumber(8)
+  set geoipUpdateSupported($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasGeoipUpdateSupported() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearGeoipUpdateSupported() => $_clearField(8);
 }
 
 enum Response_Payload {
@@ -504,6 +539,8 @@ enum Response_Payload {
   trafficStats,
   privateState,
   privateResult,
+  splitTunnelState,
+  geoipUpdateState,
   notSet
 }
 
@@ -522,6 +559,8 @@ class Response extends $pb.GeneratedMessage {
     TrafficStats? trafficStats,
     PrivateState? privateState,
     PrivateCommandResult? privateResult,
+    SplitTunnelState? splitTunnelState,
+    GeoIPUpdateState? geoipUpdateState,
   }) {
     final result = create();
     if (code != null) result.code = code;
@@ -539,6 +578,8 @@ class Response extends $pb.GeneratedMessage {
     if (trafficStats != null) result.trafficStats = trafficStats;
     if (privateState != null) result.privateState = privateState;
     if (privateResult != null) result.privateResult = privateResult;
+    if (splitTunnelState != null) result.splitTunnelState = splitTunnelState;
+    if (geoipUpdateState != null) result.geoipUpdateState = geoipUpdateState;
     return result;
   }
 
@@ -562,13 +603,15 @@ class Response extends $pb.GeneratedMessage {
     17: Response_Payload.trafficStats,
     18: Response_Payload.privateState,
     19: Response_Payload.privateResult,
+    20: Response_Payload.splitTunnelState,
+    21: Response_Payload.geoipUpdateState,
     0: Response_Payload.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Response',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'hydra.local.v1'),
       createEmptyInstance: create)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
     ..aE<ResultCode>(1, _omitFieldNames ? '' : 'code',
         enumValues: ResultCode.values)
     ..aOS(2, _omitFieldNames ? '' : 'userMessage')
@@ -593,6 +636,10 @@ class Response extends $pb.GeneratedMessage {
         subBuilder: PrivateState.create)
     ..aOM<PrivateCommandResult>(19, _omitFieldNames ? '' : 'privateResult',
         subBuilder: PrivateCommandResult.create)
+    ..aOM<SplitTunnelState>(20, _omitFieldNames ? '' : 'splitTunnelState',
+        subBuilder: SplitTunnelState.create)
+    ..aOM<GeoIPUpdateState>(21, _omitFieldNames ? '' : 'geoipUpdateState',
+        subBuilder: GeoIPUpdateState.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -623,6 +670,8 @@ class Response extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   Response_Payload whichPayload() => _Response_PayloadByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -634,6 +683,8 @@ class Response extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   void clearPayload() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -773,6 +824,248 @@ class Response extends $pb.GeneratedMessage {
   void clearPrivateResult() => $_clearField(19);
   @$pb.TagNumber(19)
   PrivateCommandResult ensurePrivateResult() => $_ensure(12);
+
+  @$pb.TagNumber(20)
+  SplitTunnelState get splitTunnelState => $_getN(13);
+  @$pb.TagNumber(20)
+  set splitTunnelState(SplitTunnelState value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasSplitTunnelState() => $_has(13);
+  @$pb.TagNumber(20)
+  void clearSplitTunnelState() => $_clearField(20);
+  @$pb.TagNumber(20)
+  SplitTunnelState ensureSplitTunnelState() => $_ensure(13);
+
+  @$pb.TagNumber(21)
+  GeoIPUpdateState get geoipUpdateState => $_getN(14);
+  @$pb.TagNumber(21)
+  set geoipUpdateState(GeoIPUpdateState value) => $_setField(21, value);
+  @$pb.TagNumber(21)
+  $core.bool hasGeoipUpdateState() => $_has(14);
+  @$pb.TagNumber(21)
+  void clearGeoipUpdateState() => $_clearField(21);
+  @$pb.TagNumber(21)
+  GeoIPUpdateState ensureGeoipUpdateState() => $_ensure(14);
+}
+
+class GeoIPUpdateState extends $pb.GeneratedMessage {
+  factory GeoIPUpdateState({
+    $core.bool? running,
+    $core.bool? completed,
+    $core.String? error,
+  }) {
+    final result = create();
+    if (running != null) result.running = running;
+    if (completed != null) result.completed = completed;
+    if (error != null) result.error = error;
+    return result;
+  }
+
+  GeoIPUpdateState._();
+
+  factory GeoIPUpdateState.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GeoIPUpdateState.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GeoIPUpdateState',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'hydra.local.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'running')
+    ..aOB(2, _omitFieldNames ? '' : 'completed')
+    ..aOS(3, _omitFieldNames ? '' : 'error')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GeoIPUpdateState clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GeoIPUpdateState copyWith(void Function(GeoIPUpdateState) updates) =>
+      super.copyWith((message) => updates(message as GeoIPUpdateState))
+          as GeoIPUpdateState;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GeoIPUpdateState create() => GeoIPUpdateState._();
+  @$core.override
+  GeoIPUpdateState createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GeoIPUpdateState getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GeoIPUpdateState>(create);
+  static GeoIPUpdateState? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get running => $_getBF(0);
+  @$pb.TagNumber(1)
+  set running($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRunning() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRunning() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get completed => $_getBF(1);
+  @$pb.TagNumber(2)
+  set completed($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCompleted() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCompleted() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get error => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set error($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasError() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearError() => $_clearField(3);
+}
+
+class SplitTunnelPolicy extends $pb.GeneratedMessage {
+  factory SplitTunnelPolicy({
+    $core.bool? enabled,
+    $core.Iterable<$core.String>? domains,
+  }) {
+    final result = create();
+    if (enabled != null) result.enabled = enabled;
+    if (domains != null) result.domains.addAll(domains);
+    return result;
+  }
+
+  SplitTunnelPolicy._();
+
+  factory SplitTunnelPolicy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SplitTunnelPolicy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SplitTunnelPolicy',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'hydra.local.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'enabled')
+    ..pPS(2, _omitFieldNames ? '' : 'domains')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SplitTunnelPolicy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SplitTunnelPolicy copyWith(void Function(SplitTunnelPolicy) updates) =>
+      super.copyWith((message) => updates(message as SplitTunnelPolicy))
+          as SplitTunnelPolicy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SplitTunnelPolicy create() => SplitTunnelPolicy._();
+  @$core.override
+  SplitTunnelPolicy createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SplitTunnelPolicy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SplitTunnelPolicy>(create);
+  static SplitTunnelPolicy? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get enabled => $_getBF(0);
+  @$pb.TagNumber(1)
+  set enabled($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEnabled() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEnabled() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get domains => $_getList(1);
+}
+
+class SplitTunnelState extends $pb.GeneratedMessage {
+  factory SplitTunnelState({
+    SplitTunnelPolicy? saved,
+    $core.bool? activeEnabled,
+    $core.bool? pendingNextConnection,
+  }) {
+    final result = create();
+    if (saved != null) result.saved = saved;
+    if (activeEnabled != null) result.activeEnabled = activeEnabled;
+    if (pendingNextConnection != null)
+      result.pendingNextConnection = pendingNextConnection;
+    return result;
+  }
+
+  SplitTunnelState._();
+
+  factory SplitTunnelState.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SplitTunnelState.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SplitTunnelState',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'hydra.local.v1'),
+      createEmptyInstance: create)
+    ..aOM<SplitTunnelPolicy>(1, _omitFieldNames ? '' : 'saved',
+        subBuilder: SplitTunnelPolicy.create)
+    ..aOB(2, _omitFieldNames ? '' : 'activeEnabled')
+    ..aOB(3, _omitFieldNames ? '' : 'pendingNextConnection')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SplitTunnelState clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SplitTunnelState copyWith(void Function(SplitTunnelState) updates) =>
+      super.copyWith((message) => updates(message as SplitTunnelState))
+          as SplitTunnelState;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SplitTunnelState create() => SplitTunnelState._();
+  @$core.override
+  SplitTunnelState createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SplitTunnelState getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SplitTunnelState>(create);
+  static SplitTunnelState? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  SplitTunnelPolicy get saved => $_getN(0);
+  @$pb.TagNumber(1)
+  set saved(SplitTunnelPolicy value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSaved() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSaved() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SplitTunnelPolicy ensureSaved() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.bool get activeEnabled => $_getBF(1);
+  @$pb.TagNumber(2)
+  set activeEnabled($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasActiveEnabled() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearActiveEnabled() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get pendingNextConnection => $_getBF(2);
+  @$pb.TagNumber(3)
+  set pendingNextConnection($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPendingNextConnection() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPendingNextConnection() => $_clearField(3);
 }
 
 class PrivateCommand extends $pb.GeneratedMessage {
@@ -785,6 +1078,7 @@ class PrivateCommand extends $pb.GeneratedMessage {
     $core.int? lifetimeSeconds,
     $core.bool? hosting,
     $core.bool? autoApprove,
+    $core.bool? allowHostAccess,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -795,6 +1089,7 @@ class PrivateCommand extends $pb.GeneratedMessage {
     if (lifetimeSeconds != null) result.lifetimeSeconds = lifetimeSeconds;
     if (hosting != null) result.hosting = hosting;
     if (autoApprove != null) result.autoApprove = autoApprove;
+    if (allowHostAccess != null) result.allowHostAccess = allowHostAccess;
     return result;
   }
 
@@ -821,6 +1116,7 @@ class PrivateCommand extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aOB(7, _omitFieldNames ? '' : 'hosting')
     ..aOB(8, _omitFieldNames ? '' : 'autoApprove')
+    ..aOB(9, _omitFieldNames ? '' : 'allowHostAccess')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -913,6 +1209,15 @@ class PrivateCommand extends $pb.GeneratedMessage {
   $core.bool hasAutoApprove() => $_has(7);
   @$pb.TagNumber(8)
   void clearAutoApprove() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.bool get allowHostAccess => $_getBF(8);
+  @$pb.TagNumber(9)
+  set allowHostAccess($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasAllowHostAccess() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearAllowHostAccess() => $_clearField(9);
 }
 
 class PrivateTarget extends $pb.GeneratedMessage {
@@ -987,12 +1292,14 @@ class PrivateMember extends $pb.GeneratedMessage {
     $core.String? name,
     $core.bool? allowed,
     $core.bool? connected,
+    $core.bool? allowHostAccess,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
     if (name != null) result.name = name;
     if (allowed != null) result.allowed = allowed;
     if (connected != null) result.connected = connected;
+    if (allowHostAccess != null) result.allowHostAccess = allowHostAccess;
     return result;
   }
 
@@ -1013,6 +1320,7 @@ class PrivateMember extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aOB(3, _omitFieldNames ? '' : 'allowed')
     ..aOB(4, _omitFieldNames ? '' : 'connected')
+    ..aOB(5, _omitFieldNames ? '' : 'allowHostAccess')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1069,6 +1377,15 @@ class PrivateMember extends $pb.GeneratedMessage {
   $core.bool hasConnected() => $_has(3);
   @$pb.TagNumber(4)
   void clearConnected() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get allowHostAccess => $_getBF(4);
+  @$pb.TagNumber(5)
+  set allowHostAccess($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAllowHostAccess() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAllowHostAccess() => $_clearField(5);
 }
 
 class PrivateInvitation extends $pb.GeneratedMessage {
@@ -1266,6 +1583,7 @@ class PrivateState extends $pb.GeneratedMessage {
     $core.int? invitationCount,
     $core.int? enrollmentCount,
     $core.bool? persistentHosting,
+    $core.String? hostAccessAddress,
   }) {
     final result = create();
     if (localPeerId != null) result.localPeerId = localPeerId;
@@ -1281,6 +1599,7 @@ class PrivateState extends $pb.GeneratedMessage {
     if (invitationCount != null) result.invitationCount = invitationCount;
     if (enrollmentCount != null) result.enrollmentCount = enrollmentCount;
     if (persistentHosting != null) result.persistentHosting = persistentHosting;
+    if (hostAccessAddress != null) result.hostAccessAddress = hostAccessAddress;
     return result;
   }
 
@@ -1320,6 +1639,7 @@ class PrivateState extends $pb.GeneratedMessage {
     ..aI(12, _omitFieldNames ? '' : 'enrollmentCount',
         fieldType: $pb.PbFieldType.OU3)
     ..aOB(13, _omitFieldNames ? '' : 'persistentHosting')
+    ..aOS(14, _omitFieldNames ? '' : 'hostAccessAddress')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1433,6 +1753,15 @@ class PrivateState extends $pb.GeneratedMessage {
   $core.bool hasPersistentHosting() => $_has(12);
   @$pb.TagNumber(13)
   void clearPersistentHosting() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get hostAccessAddress => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set hostAccessAddress($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasHostAccessAddress() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearHostAccessAddress() => $_clearField(14);
 }
 
 class GetPrivateStateRequest extends $pb.GeneratedMessage {

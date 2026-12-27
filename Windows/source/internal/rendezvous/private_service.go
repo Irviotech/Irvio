@@ -20,13 +20,12 @@ func (s *Service) handlePrivate(stream network.Stream) {
 		return
 	}
 	defer func() { s.untrack(stream); s.wg.Done() }()
-	select {
-	case s.semaphore <- struct{}{}:
-		defer func() { <-s.semaphore }()
-	default:
+	release := s.tryHandshake()
+	if release == nil {
 		_ = stream.Reset()
 		return
 	}
+	defer release()
 	_ = stream.SetDeadline(time.Now().Add(s.timeout))
 	request, err := readPrivateRequest(stream)
 	if err != nil {
@@ -44,14 +43,24 @@ func (s *Service) handlePrivate(stream network.Stream) {
 		_ = stream.Reset()
 		return
 	}
-	switch request := request.Message.(type) {
-	case *irviov1.PrivateRendezvousRequest_Register:
-		locator, err := privateLocator(request.Register.GetLocator())
+	if registration, ok := request.Message.(*irviov1.PrivateRendezvousRequest_Register); ok {
+		locator, err := privateLocator(registration.Register.GetLocator())
 		if err != nil {
 			_ = stream.Reset()
 			return
 		}
-		s.handleRegistrationWithLocator(stream, request.Register.GetRegistration(), locator)
+		s.handleRegistrationWithLocator(stream, registration.Register.GetRegistration(), locator, release)
+		return
+	}
+	release()
+	select {
+	case s.rpcSlots <- struct{}{}:
+		defer func() { <-s.rpcSlots }()
+	default:
+		_ = stream.Reset()
+		return
+	}
+	switch request := request.Message.(type) {
 	case *irviov1.PrivateRendezvousRequest_Lookup:
 		s.handlePrivateLookup(stream, request.Lookup)
 	case *irviov1.PrivateRendezvousRequest_Signal:

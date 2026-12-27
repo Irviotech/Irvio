@@ -12,6 +12,7 @@ import (
 
 	"github.com/Irviodotnet/Irvio/internal/awg"
 	"github.com/Irviodotnet/Irvio/internal/exitselector"
+	"github.com/Irviodotnet/Irvio/internal/splittunnel"
 	"github.com/Irviodotnet/Irvio/internal/transportgen"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -26,6 +27,10 @@ func DefaultProductionObfuscation() awg.ObfuscationConfig {
 }
 
 type ProductionConfig struct {
+	SplitJournal        *splittunnel.ActiveJournal
+	SplitSessionID      string
+	SplitDirectory      string
+	SelectedRouting     SelectedSessionRouting
 	Platform            ClientDataPlanePlatform
 	MuxFactory          transportgen.MuxFactory
 	UDPPort             int
@@ -37,6 +42,7 @@ type ProductionConfig struct {
 	TunnelDNSServers    []netip.Addr
 	Bypass              []netip.Prefix
 	Obfuscation         awg.ObfuscationConfig
+	BSE                 *awg.BSEConfig
 	ConnectCountry      exitselector.CountryIntent
 	PrivateTarget       peer.ID
 	PrivateLocator      [32]byte

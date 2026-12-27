@@ -8,6 +8,8 @@ package rendezvous
 
 import (
 	"context"
+	"errors"
+	"net"
 	"sort"
 	"sync"
 	"time"
@@ -21,6 +23,7 @@ const (
 	DefaultAvailableCountryTTL      = 10 * time.Second
 	DefaultAvailableCountryTimeout  = 5 * time.Second
 	DefaultAvailableCountryPeerTime = 1500 * time.Millisecond
+	DefaultCountryObservationTTL    = time.Minute
 )
 
 type AvailableCountriesStatus uint8
@@ -64,10 +67,19 @@ type countryAggregationCall struct {
 type CountryAggregator struct {
 	options CountryAggregatorOptions
 
-	mu       sync.Mutex
-	cached   AvailableCountries
-	expires  time.Time
-	inflight *countryAggregationCall
+	mu           sync.Mutex
+	cached       AvailableCountries
+	expires      time.Time
+	inflight     *countryAggregationCall
+	observations map[peer.ID]countryObservation
+	attempts     map[peer.ID]uint64
+	timedOut     map[peer.ID]bool
+	sequence     uint64
+}
+
+type countryObservation struct {
+	codes    []string
+	received time.Time
 }
 
 func NewCountryAggregator(options CountryAggregatorOptions) (*CountryAggregator, error) {
@@ -94,7 +106,7 @@ func NewCountryAggregator(options CountryAggregatorOptions) (*CountryAggregator,
 		options.PeerTimeout > options.Timeout {
 		return nil, ErrInvalid
 	}
-	return &CountryAggregator{options: options}, nil
+	return &CountryAggregator{options: options, observations: make(map[peer.ID]countryObservation), attempts: make(map[peer.ID]uint64), timedOut: make(map[peer.ID]bool)}, nil
 }
 
 func (a *CountryAggregator) Get(ctx context.Context, refresh bool) (AvailableCountries, error) {
@@ -125,6 +137,11 @@ func (a *CountryAggregator) Get(ctx context.Context, refresh bool) (AvailableCou
 	a.mu.Lock()
 	a.cached = cloneAvailableCountries(result)
 	a.expires = a.options.Now().Add(a.options.CacheTTL)
+	for _, observed := range a.observations {
+		if expiry := observed.received.Add(DefaultCountryObservationTTL); expiry.Before(a.expires) {
+			a.expires = expiry
+		}
+	}
 	call.result = cloneAvailableCountries(result)
 	a.inflight = nil
 	close(call.done)
@@ -152,13 +169,13 @@ func (a *CountryAggregator) collect(ctx context.Context) AvailableCountries {
 		discoveryTimeout = a.options.Timeout / 2
 	}
 	discoveryContext, stopDiscovery := context.WithTimeout(ctx, discoveryTimeout)
-	servers, err := a.options.Provider.Servers(discoveryContext, "", MaxAvailableCountryServers)
+	servers, err := a.options.Provider.Servers(discoveryContext, "", MaxRendezvousCache)
 	stopDiscovery()
 	if err != nil {
 		failures++
 	}
 	seen := make(map[peer.ID]struct{}, len(servers))
-	selected := make([]peer.ID, 0, min(len(servers), MaxAvailableCountryServers))
+	selected := make([]peer.ID, 0, min(len(servers), MaxRendezvousCache))
 	for _, server := range servers {
 		if server == "" || server == a.options.Local {
 			continue
@@ -168,13 +185,34 @@ func (a *CountryAggregator) collect(ctx context.Context) AvailableCountries {
 		}
 		seen[server] = struct{}{}
 		selected = append(selected, server)
-		if len(selected) == MaxAvailableCountryServers {
+		if len(selected) == MaxRendezvousCache {
 			break
 		}
 	}
+	for id := range a.attempts {
+		if _, ok := seen[id]; !ok {
+			delete(a.attempts, id)
+			delete(a.timedOut, id)
+		}
+	}
+	sort.SliceStable(selected, func(i, j int) bool {
+		left, right := a.attempts[selected[i]], a.attempts[selected[j]]
+		return left < right
+	})
+	if len(selected) > MaxAvailableCountryServers {
+		failures++
+		selected = selected[:MaxAvailableCountryServers]
+	}
+	for _, id := range selected {
+		a.sequence++
+		a.attempts[id] = a.sequence
+	}
 	type response struct {
-		codes []string
-		err   error
+		server   peer.ID
+		codes    []string
+		err      error
+		feedback bool
+		timeout  bool
 	}
 	responses := make(chan response, len(selected))
 	slots := make(chan struct{}, a.options.Parallelism)
@@ -187,24 +225,62 @@ func (a *CountryAggregator) collect(ctx context.Context) AvailableCountries {
 			case slots <- struct{}{}:
 				defer func() { <-slots }()
 			case <-ctx.Done():
-				responses <- response{err: ctx.Err()}
+				responses <- response{server: server, err: ctx.Err()}
 				return
 			}
 			peerContext, stop := context.WithTimeout(ctx, a.options.PeerTimeout)
 			codes, err := a.options.Client.ListLocalAvailableCountries(peerContext, server)
+			feedback := ctx.Err() == nil
+			var netErr net.Error
+			timeout := err != nil && (peerContext.Err() == context.DeadlineExceeded ||
+				errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTimeout) ||
+				errors.As(err, &netErr) && netErr.Timeout())
 			stop()
-			reportServerFailure(a.options.Provider, server, err)
-			responses <- response{codes: codes, err: err}
+			responses <- response{server: server, codes: codes, err: err, feedback: feedback, timeout: timeout}
 		}(server)
 	}
 	workers.Wait()
 	close(responses)
+	now := a.options.Now()
+	freshResponses := make(map[peer.ID]bool)
 	for response := range responses {
-		if response.err != nil || !addCountries(countries, response.codes) {
+		if response.feedback {
+			// One slow country RPC is not evidence that the distributor is unavailable for discovery.
+			if !response.timeout || a.timedOut[response.server] {
+				reportServerFailure(a.options.Provider, response.server, response.err)
+			}
+			if response.timeout {
+				a.timedOut[response.server] = true
+			} else {
+				delete(a.timedOut, response.server)
+			}
+		}
+		if response.err != nil || !addCountries(make(map[string]struct{}), response.codes) {
 			failures++
 			continue
 		}
+		freshResponses[response.server] = true
+		if _, exists := a.observations[response.server]; !exists && len(a.observations) >= MaxRendezvousCache {
+			var oldest peer.ID
+			for id, entry := range a.observations {
+				if oldest == "" || entry.received.Before(a.observations[oldest].received) {
+					oldest = id
+				}
+			}
+			delete(a.observations, oldest)
+		}
+		a.observations[response.server] = countryObservation{codes: append([]string(nil), response.codes...), received: now}
+	}
+	for id, observed := range a.observations {
+		if !observed.received.Add(DefaultCountryObservationTTL).After(now) {
+			delete(a.observations, id)
+			continue
+		}
+		addCountries(countries, observed.codes)
 		successes++
+		if !freshResponses[id] {
+			failures++
+		}
 	}
 	codes := make([]string, 0, len(countries))
 	for country := range countries {

@@ -7,7 +7,6 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -40,6 +39,8 @@ type m12ExitServices struct {
 	controls  []*sessioncontrol.Server
 	addresses [][]byte
 	profile   [sha256.Size]byte
+	template  [sha256.Size]byte
+	hp        awg.HeaderProtectionKey
 	workers   sync.WaitGroup
 }
 
@@ -86,11 +87,11 @@ func newM12ExitServices(ctx context.Context, server *ExitServer) (_ *m12ExitServ
 	if config.IdentityPrivate == nil || config.SignedDescriptor == nil || config.SessionControlPort == 0 {
 		return nil, fmt.Errorf("M12 Exit identity, descriptor, and session-control port are required: %w", ErrInvalidConfig)
 	}
-	profile, err := awg.ObfuscationProfileHash(config.Obfuscation)
-	if err != nil {
+	services := &m12ExitServices{server: server}
+	if err := services.configureProfile(awg.Config{Obfuscation: config.Obfuscation, BSE: config.BSE}); err != nil {
 		return nil, err
 	}
-	services := &m12ExitServices{server: server, profile: profile}
+	var err error
 	authority := &m12ControlAuthority{
 		LifecycleAuthority: sessioncontrol.LifecycleAuthority{Lifecycle: server.lifecycle}, server: server,
 	}
@@ -141,7 +142,8 @@ func newM12ExitServices(ctx context.Context, server *ExitServer) (_ *m12ExitServ
 		admission = config.PrivateAccess
 	}
 	services.responder, err = sessionestablish.NewResponder(sessionestablish.ResponderOptions{
-		Local: config.LocalPeer, PrivateKey: config.IdentityPrivate, Descriptor: descriptor,
+		BSETemplateHash: services.template,
+		Local:           config.LocalPeer, PrivateKey: config.IdentityPrivate, Descriptor: descriptor,
 		NetworkGeneration: func() uint64 {
 			if generation := config.Transports.Current(); generation != nil {
 				return uint64(generation.ID())
@@ -165,7 +167,7 @@ func newM12ExitServices(ctx context.Context, server *ExitServer) (_ *m12ExitServ
 func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablish.EndPeerContext, message *irviov1.SessionOffer) (sessionestablish.AnswerResult, error) {
 	services := p.services
 	if services == nil || services.server == nil || message == nil ||
-		!bytes.Equal(message.AwgProfileHash, services.profile[:]) {
+		!services.acceptsProfile(message) {
 		return sessionestablish.AnswerResult{}, ErrInvalidConfig
 	}
 	server := services.server
@@ -213,6 +215,22 @@ func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablis
 	if generation == nil || uint64(generation.ID()) != end.ExitNetworkGeneration {
 		return sessionestablish.AnswerResult{}, ErrGenerationStale
 	}
+	localPath, err := limitBSEToGeneration(awg.Config{Obfuscation: server.config.Obfuscation, BSE: server.config.BSE}, generation)
+	if err != nil {
+		return sessionestablish.AnswerResult{}, err
+	}
+	var receiveMTU uint32
+	var remoteMTU int
+	if localPath.BSE != nil {
+		if message.BseProfile == nil || message.BseProfile.ReceiveOuterMtu == 0 || message.BseProfile.ReceiveOuterMtu > 65535 {
+			return sessionestablish.AnswerResult{}, ErrInvalidConfig
+		}
+		receiveMTU = uint32(localPath.BSE.OuterMTU)
+		remoteMTU = int(message.BseProfile.ReceiveOuterMtu)
+		if _, err := limitBSEOuter(localPath, remoteMTU); err != nil {
+			return sessionestablish.AnswerResult{}, err
+		}
+	}
 	prepared, err := generation.NewPreparedSession(ctx)
 	if err != nil {
 		return sessionestablish.AnswerResult{}, err
@@ -254,6 +272,7 @@ func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablis
 		RemotePeer: end.RemotePeer, Local: prepared, RemoteDescription: offer.Description.Clone(),
 		Purpose: offer.Purpose, LocalRole: icesession.RoleControlled, RemoteRole: offer.Role,
 	}
+	attemptContext, cancelAttempt := context.WithCancel(server.ctx)
 	select {
 	case server.slots <- struct{}{}:
 		services.workers.Add(1)
@@ -262,14 +281,14 @@ func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablis
 			defer finishWork()
 			defer services.workers.Done()
 			defer func() { <-server.slots }()
-			attemptContext, cancel := context.WithCancel(server.ctx)
-			stop := context.AfterFunc(grantContext, cancel)
+			stop := context.AfterFunc(grantContext, cancelAttempt)
 			defer stop()
-			defer cancel()
-			server.prepareM12Accepted(attemptContext, accepted, lease, clientBinding.Key, clientBinding.Binding.KeyEpoch, end.AdmissionRevision)
+			defer cancelAttempt()
+			server.prepareM12Accepted(attemptContext, accepted, lease, clientBinding.Key, clientBinding.Binding.KeyEpoch, end.AdmissionRevision, remoteMTU)
 		}()
 		owned = false
 	default:
+		cancelAttempt()
 		releaseContext, cancel := context.WithTimeout(context.Background(), server.config.RequestTimeout)
 		_ = server.lifecycle.ReleaseSession(releaseContext, lease.ClientPeer, lease.ID, lease.Generation, lease.Session)
 		cancel()
@@ -281,13 +300,18 @@ func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablis
 		CreatedAt: now.Truncate(time.Second), ExpiresAt: now.Truncate(time.Second).Add(server.config.SignalConfig.DescriptionTTL),
 	}
 	return sessionestablish.AnswerResult{
+		BSEReceiveOuterMTU: receiveMTU,
+		Abort: func(cleanup context.Context) error {
+			cancelAttempt()
+			return server.lifecycle.ReleaseSession(cleanup, lease.ClientPeer, lease.ID, lease.Generation, lease.Session)
+		},
 		ICEAnswer: icesignal.AnswerToProto(answer), ProvisionalGrant: tunnelsignal.LeaseToProto(lease),
 		ExitControlAddresses: cloneControlAddresses(services.addresses), ExitControlPort: uint32(server.config.SessionControlPort),
-		AWGProfileHash: services.profile, ActivationDeadline: activationDeadline,
+		AWGProfileHash: services.profile, BSEHeaderProtection: services.hp, ActivationDeadline: activationDeadline,
 	}, nil
 }
 
-func (s *ExitServer) prepareM12Accepted(ctx context.Context, accepted icesignal.AcceptedSession, lease tunnellease.Lease, key awg.Key, keyEpoch, admissionRevision uint64) {
+func (s *ExitServer) prepareM12Accepted(ctx context.Context, accepted icesignal.AcceptedSession, lease tunnellease.Lease, key awg.Key, keyEpoch, admissionRevision uint64, remoteMTU int) {
 	s.config.Logger.Info("BROKERED_ICE_ACCEPT_STARTED", "peer_id", accepted.RemotePeer,
 		"local_candidates", m12CandidateEndpoints(accepted.Local.LocalDescription().Candidates),
 		"remote_candidates", m12CandidateEndpoints(accepted.RemoteDescription.Candidates))
@@ -318,7 +342,8 @@ func (s *ExitServer) prepareM12Accepted(ctx context.Context, accepted icesignal.
 		)
 		if err == nil {
 			err = s.registerAuthorizedPending(ctx, admissionRevision, &pendingExitSession{
-				token: lease.Session, remote: accepted.RemotePeer, key: key, keyEpoch: keyEpoch,
+				bseOuterMTU: remoteMTU,
+				token:       lease.Session, remote: accepted.RemotePeer, key: key, keyEpoch: keyEpoch,
 				endpoint: endpoint, ice: connected, attempt: attempt, createdAt: time.Now().UTC(),
 			})
 		}

@@ -374,17 +374,17 @@ func buildRoutes(config Config) []netlink.Route {
 		}
 		routes = append(routes, netlink.Route{LinkIndex: item.path.LinkIndex, Dst: defaultIPNet(item.family), Gw: addrIP(item.path.Gateway), Src: addrIP(item.path.Source), Table: config.WANTable, Protocol: netlink.RouteProtocol(IrvioRoutingProtocol)})
 	}
-	if config.ProtectIPv4 {
+	if config.ProtectIPv4 && !config.SelectedOnly {
 		routes = append(routes, netlink.Route{LinkIndex: config.TUNIndex, Dst: defaultIPNet(netlink.FAMILY_V4), Src: addrIP(config.TunnelIPv4Source), Table: config.OutTable, Protocol: netlink.RouteProtocol(IrvioRoutingProtocol), Family: netlink.FAMILY_V4})
 	}
-	if config.ProtectIPv6 {
+	if config.ProtectIPv6 && !config.SelectedOnly {
 		routes = append(routes, netlink.Route{LinkIndex: config.TUNIndex, Dst: defaultIPNet(netlink.FAMILY_V6), Src: addrIP(config.TunnelIPv6Source), Table: config.OutTable, Protocol: netlink.RouteProtocol(IrvioRoutingProtocol), Family: netlink.FAMILY_V6})
 	}
 	for _, item := range []struct {
 		reject bool
 		family int
 	}{{config.RejectIPv4, netlink.FAMILY_V4}, {config.RejectIPv6, netlink.FAMILY_V6}} {
-		if item.reject {
+		if item.reject && !config.SelectedOnly {
 			routes = append(routes, netlink.Route{Dst: defaultIPNet(item.family), Table: config.OutTable, Type: unix.RTN_UNREACHABLE, Protocol: netlink.RouteProtocol(IrvioRoutingProtocol), Family: item.family})
 		}
 	}

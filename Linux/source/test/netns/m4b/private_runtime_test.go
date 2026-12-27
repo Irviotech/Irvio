@@ -10,6 +10,7 @@ package m4b
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -38,6 +39,34 @@ func TestPrivateRuntimeAccessInvitationTrafficAndRevoke(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{autoInvite: true, cycles: 3})
 }
 
+func TestBSE2PrivateRuntimeAccessInvitationTrafficAndRevoke(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, autoInvite: true, cycles: 3})
+}
+
+func TestBSE2PrivateRuntimeHostAccessToggle(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, autoInvite: true, hostAccess: true})
+}
+
+func TestBSE2PrivateRuntimeHostAccessIndependentFriends(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, hostAccess: true, multipleClients: true, selectiveRevocation: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeHostAccessIndependentFriends(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, hostAccess: true, multipleClients: true, selectiveRevocation: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeSameBootCrashRecovery(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, crash: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeSystemdCrashRecovery(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, systemdCrash: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeSocketActivatedCrashRecovery(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, systemdCrash: true, socketActivated: true})
+}
+
 func TestPrivateRuntimeDisjointOwnersAndOwnerLoss(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{disjoint: true})
 }
@@ -60,6 +89,10 @@ func TestPrivateRuntimeMultipleClientsFullLeave(t *testing.T) {
 
 func TestPrivateRuntimeLifecycle100(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{cycles: 100})
+}
+
+func TestBSE2ControlledPrivateRuntimeLifecycle100(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, cycles: 100})
 }
 
 func TestPrivateRuntimeSameBootCrashRecovery(t *testing.T) {
@@ -128,6 +161,18 @@ func TestPrivateRuntimeClientNATRemap(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{clientNAT: true, remap: true})
 }
 
+func TestBSE2ControlledPrivateRuntimeClientNATRemap(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, clientNAT: true, remap: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeClientMTUMigration(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, mtuMigration: true})
+}
+
+func TestBSE2ControlledPrivateRuntimeRoutedClientMTUMigration(t *testing.T) {
+	testPrivateRuntime(t, privateRuntimeCase{bse: true, controlledBSE: true, mtuMigration: true, mtuRouted: true})
+}
+
 func TestPrivateRuntimeCombinedHostingAndUpstream(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{combined: true})
 }
@@ -145,6 +190,11 @@ func TestPrivateRuntimeCombinedSameBootCrashRecovery(t *testing.T) {
 }
 
 type privateRuntimeCase struct {
+	mtuRouted                                   bool
+	mtuMigration                                bool
+	hostAccess                                  bool
+	bse                                         bool
+	controlledBSE                               bool
 	autoInvite                                  bool
 	profileDelete                               bool
 	selectiveRevocation                         bool
@@ -192,6 +242,12 @@ func testPrivateRuntime(t *testing.T, scenario privateRuntimeCase) {
 		serverIndices = append(serverIndices, 8)
 	}
 	namespaces, ips := buildProductRoutedTopology(lab, nodeCount)
+	if scenario.mtuRouted {
+		router, port := lab.name+"-router", lab.interfaceName('7')
+		lab.inNamespace(router, "ip", "link", "set", port, "nomaster")
+		lab.inNamespace(router, "ip", "addr", "del", "198.18.57.254/24", "dev", "br0")
+		lab.inNamespace(router, "ip", "addr", "add", "198.18.57.254/24", "dev", port)
+	}
 	if scenario.hostDNS {
 		attachPrivateDNSHost(t, lab, namespaces, ips)
 	}
@@ -330,6 +386,12 @@ func testPrivateRuntime(t *testing.T, scenario privateRuntimeCase) {
 		arguments := []string{"--runtime-root", runtimeRoot, irviod,
 			"--role", "desktop", "--data-dir", directory, "--local-api-socket", socket,
 			"--local-api-group", "root", "--geoip-db", geoIP, "--allow-test-public-ip"}
+		if scenario.bse {
+			arguments = append(arguments, "--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400")
+			if scenario.controlledBSE {
+				arguments = append(arguments, "--bse2-controlled-scheduler")
+			}
+		}
 		binary := launcher
 		if scenario.hostDNS && index == 6 {
 			binary = "nsenter"
@@ -671,6 +733,18 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 		}
 	}
 	connected := waitPrivateRuntimeState(t, ctx, client, localv1.ConnectionState_CONNECTION_STATE_CONNECTED)
+	if scenario.hostAccess && !scenario.multipleClients {
+		checkBSEPrivateHostAccess(t, ctx, lab, host, clientID, namespaces[5], namespaces[6])
+	}
+	if scenario.bse {
+		for index, label := range map[int]string{5: "private-host", 6: "private-client"} {
+			waitM11Log(t, lab, desktops[index], label+".stderr.log", "HYDRAD_RUNTIME_STARTED", 5*time.Second, func(event map[string]any) bool {
+				enabled, _ := event["bse_required"].(bool)
+				controlled, _ := event["bse_controlled_scheduler"].(bool)
+				return enabled && (!scenario.controlledBSE || controlled)
+			})
+		}
+	}
 	if scenario.autoInvite {
 		members := state(host).Members
 		if len(members) != 1 || members[0].PeerId != clientID || !members[0].GetConnected() {
@@ -839,6 +913,54 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 		}
 		t.Log("combined host own traffic used upstream; downstream HTTP/UDP/DNS/ICMP bypassed upstream Exit")
 	}
+	if scenario.mtuMigration {
+		tcpdump, err := exec.LookPath("tcpdump")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, index := range []int{3, 4, 5, 6, 7} {
+			lab.startChild(fmt.Sprintf("private-mtu-capture-%d", index), namespaces[index], tcpdump, "-nn", "-l", "-tt", "-v", "-i", "any", "icmp or udp or tcp")
+		}
+		time.Sleep(100 * time.Millisecond)
+		lab.inNamespace(namespaces[6], "ping", "-4", "-n", "-c", "3", "-W", "2", "-M", "do", "-s", "1240", ips[7].String())
+		previous := waitM11Log(t, lab, desktops[6], "private-client.stderr.log", "BROKERED_ICE_CONNECTED", time.Second, nil)
+		for _, mtu := range []string{"1200", "1500"} {
+			started := time.Now()
+			t.Logf("MTU migration start: mtu=%s at=%s", mtu, started.UTC().Format(time.RFC3339Nano))
+			if scenario.mtuRouted {
+				lab.inNamespace(lab.name+"-router", "ip", "link", "set", "dev", lab.interfaceName('7'), "mtu", mtu)
+			}
+			lab.inNamespace(namespaces[6], "ip", "link", "set", "dev", lab.interfaceName('g'), "mtu", mtu)
+			current := waitM11Log(t, lab, desktops[6], "private-client.stderr.log", "BROKERED_ICE_CONNECTED", 90*time.Second, func(event map[string]any) bool {
+				stamp, _ := event["time"].(string)
+				when, err := time.Parse(time.RFC3339Nano, stamp)
+				return err == nil && when.After(started) && event["peer_id"] == hostID && event["local_endpoint"] != previous["local_endpoint"]
+			})
+			recovered := waitPrivateRuntimeState(t, ctx, client, localv1.ConnectionState_CONNECTION_STATE_CONNECTED)
+			if recovered.PrivateTargetPeerId != hostID || recovered.CountryCode != "" {
+				t.Fatal("MTU migration changed pinned intent")
+			}
+			probe = runM7Probe(t, lab, namespaces[6], "http", target)
+			source, err = netip.ParseAddrPort(probe.ObservedSource)
+			if err != nil || !probe.Success || source.Addr() != hostWAN {
+				t.Fatalf("MTU migration user-plane failed: %+v error=%v", probe, err)
+			}
+			lab.inNamespace(namespaces[6], "ping", "-4", "-n", "-c", "3", "-W", "2", "-M", "do", "-s", "1240", ips[7].String())
+			t.Logf("private MTU=%s automatically recovered pinned traffic and 1268-byte inner ICMP in %s", mtu, time.Since(started))
+			previous = current
+		}
+		for _, index := range []int{5, 6} {
+			data, err := os.ReadFile(filepath.Join(lab.artifactDir, fmt.Sprintf("private-mtu-capture-%d.stdout.log", index)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			packets, fragments := privateOuterFragmentCounts(string(data), ips[index].String())
+			if packets == 0 || fragments != 0 {
+				t.Fatalf("outer packet capture namespace=%d packets=%d fragments=%d", index, packets, fragments)
+			}
+			t.Logf("outer fragmentation oracle namespace=%d packets=%d fragments=0", index, packets)
+		}
+	}
 	if scenario.remap {
 		streamRelease := filepath.Join(lab.artifactDir, "private-remap-stream-release")
 		streamReady := filepath.Join(lab.artifactDir, "private-remap-stream-ready")
@@ -925,12 +1047,26 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 			t.Fatalf("same-boot crash WAN leak packets=%d counter_present=%t", packets, exists)
 		}
 		directory := filepath.Join(base, "private-client")
-		second := lab.startChild("private-client-restarted", namespaces[6], launcher,
+		restartArgs := []string{
 			"--runtime-root", filepath.Join(base, "private-client-runtime"), irviod,
 			"--role", "desktop", "--data-dir", directory, "--local-api-socket", filepath.Join(directory, "control.sock"),
-			"--local-api-group", "root", "--geoip-db", geoIP, "--allow-test-public-ip")
+			"--local-api-group", "root", "--geoip-db", geoIP, "--allow-test-public-ip"}
+		if scenario.bse {
+			restartArgs = append(restartArgs, "--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400")
+			if scenario.controlledBSE {
+				restartArgs = append(restartArgs, "--bse2-controlled-scheduler")
+			}
+		}
+		second := lab.startChild("private-client-restarted", namespaces[6], launcher, restartArgs...)
 		desktops[6] = second
 		waitM11Log(t, lab, second, "private-client-restarted.stderr.log", "PRODUCT_RUNTIME_READY", 15*time.Second, nil)
+		if scenario.bse {
+			waitM11Log(t, lab, second, "private-client-restarted.stderr.log", "HYDRAD_RUNTIME_STARTED", 15*time.Second, func(event map[string]any) bool {
+				required, _ := event["bse_required"].(bool)
+				controlled, _ := event["bse_controlled_scheduler"].(bool)
+				return required && (!scenario.controlledBSE || controlled)
+			})
+		}
 		client, err = localapi.Dial(ctx, filepath.Join(directory, "control.sock"))
 		if err != nil {
 			t.Fatal(err)
@@ -951,6 +1087,22 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 	if scenario.systemdCrash {
 		client = runPrivateSystemdCrash(t, ctx, lab, client, namespaces[6], base, systemdUnit, desktopSockets[6], hostID, hostWAN, target)
 		defer client.Close()
+		if scenario.controlledBSE {
+			data, err := os.ReadFile(filepath.Join(lab.artifactDir, "private-client.stderr.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			starts := 0
+			for _, line := range strings.Split(string(data), "\n") {
+				var event map[string]any
+				if json.Unmarshal([]byte(line), &event) == nil && event["msg"] == "HYDRAD_RUNTIME_STARTED" && event["bse_required"] == true && event["bse_controlled_scheduler"] == true {
+					starts++
+				}
+			}
+			if starts < 2 {
+				t.Fatalf("required controlled BSE not observed before and after systemd crash: starts=%d", starts)
+			}
+		}
 	}
 	if scenario.hostCrash {
 		intentStore := productintent.Store{Path: filepath.Join(base, "private-host-runtime", "irvio", "session-state")}
@@ -1122,7 +1274,17 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 	}
 	if scenario.multipleClients {
 		second := startDesktop(8, "private-second", clientCode)
-		runPrivateMultipleClients(t, ctx, lab, host, client, second, namespaces, ips, base, hostID, clientID, initialNetwork, scenario.selectiveRevocation, enroll)
+		var check func()
+		if scenario.hostAccess {
+			check = func() {
+				waitM11Log(t, lab, desktops[8], "private-second.stderr.log", "HYDRAD_RUNTIME_STARTED", 5*time.Second, func(event map[string]any) bool {
+					enabled, _ := event["bse_required"].(bool)
+					return enabled
+				})
+				checkBSEPrivateHostAccess(t, ctx, lab, host, clientID, namespaces[5], namespaces[6], privateHostAccessFriend{peerID: state(second).LocalPeerId, namespace: namespaces[8]})
+			}
+		}
+		runPrivateMultipleClients(t, ctx, lab, host, client, second, namespaces, ips, base, hostID, clientID, initialNetwork, scenario.selectiveRevocation, enroll, check)
 		return
 	}
 	t.Log("private HTTP/UDP/DNS/ICMP verified after API reconnect; revoking membership")
@@ -1258,6 +1420,31 @@ chain in { type filter hook input priority -200; policy accept; ip saddr %s meta
 				t.Fatalf("node %d ordinary WAN not restored: %+v parse=%v", index, ordinary, err)
 			}
 		}
+	}
+}
+
+func privateOuterFragmentCounts(capture, source string) (packets, fragments int) {
+	lines := strings.Split(capture, "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		line := lines[i]
+		if !strings.Contains(line, " Out IP (") || !strings.Contains(line, "proto UDP (17)") || !strings.HasPrefix(strings.TrimSpace(lines[i+1]), source+".") && !strings.HasPrefix(strings.TrimSpace(lines[i+1]), source+" >") {
+			continue
+		}
+		packets++
+		if strings.Contains(line, "flags [+]") || !strings.Contains(line, "offset 0,") {
+			fragments++
+		}
+	}
+	return
+}
+
+func TestPrivateOuterFragmentOracle(t *testing.T) {
+	capture := "1 veth Out IP (offset 0, flags [DF], proto UDP (17), length 100)\n    198.18.57.2.4000 > 198.18.56.2.4000: UDP\n2 veth Out IP (offset 0, flags [+], proto UDP (17), length 1196)\n    198.18.57.2.4000 > 198.18.56.2.4000: UDP\n3 veth Out IP (offset 1176, flags [none], proto UDP (17), length 41)\n    198.18.57.2 > 198.18.56.2: ip-proto-17\n"
+	if packets, fragments := privateOuterFragmentCounts(capture, "198.18.57.2"); packets != 3 || fragments != 2 {
+		t.Fatal(packets, fragments)
+	}
+	if packets, _ := privateOuterFragmentCounts(capture, "198.18.56.2"); packets != 0 {
+		t.Fatal("wrong source included")
 	}
 }
 

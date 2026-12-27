@@ -101,3 +101,27 @@ func TestMMDBResolverUsesCountryAndHotReloadsAtomically(t *testing.T) {
 		t.Fatalf("fallback snapshot = %+v", observation)
 	}
 }
+
+func TestMMDBResolverReplacementAndMissingDatabaseRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "country.mmdb")
+	r, err := OpenReloadableMMDB(path)
+	if err == nil {
+		t.Fatal("missing database accepted")
+	}
+	defer r.Close()
+	address := netip.MustParseAddr("198.51.100.42")
+	writeCountryDatabase(t, path, "DE", "DE", 100)
+	observation, err := r.Resolve(context.Background(), address)
+	if err != nil || observation.Country != "DE" {
+		t.Fatalf("missing DB recovery: %+v %v", observation, err)
+	}
+	next := path + ".next"
+	writeCountryDatabase(t, next, "NL", "NL", 200)
+	if err := os.Rename(next, path); err != nil {
+		t.Fatal(err)
+	}
+	observation, err = r.Resolve(context.Background(), address)
+	if err != nil || observation.Country != "NL" {
+		t.Fatalf("replacement not applied: %+v %v", observation, err)
+	}
+}

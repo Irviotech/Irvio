@@ -184,7 +184,26 @@ func (s Snapshot) transportEquivalent(other Snapshot) bool {
 		}
 		a.Routes[i].Priority, b.Routes[i].Priority = 0, 0
 	}
+	a.filterTransportAddresses()
+	b.filterTransportAddresses()
 	return a.Equal(b)
+}
+
+// Ignore addresses whose family has no default route on that interface.
+func (s *Snapshot) filterTransportAddresses() {
+	families := make(map[int]map[Family]bool)
+	for _, route := range s.Routes {
+		if families[route.LinkIndex] == nil {
+			families[route.LinkIndex] = make(map[Family]bool)
+		}
+		families[route.LinkIndex][route.Family] = true
+	}
+	for i := range s.Links {
+		link := &s.Links[i]
+		link.Addresses = slices.DeleteFunc(link.Addresses, func(prefix netip.Prefix) bool {
+			return !families[link.Index][familyForAddr(prefix.Addr())]
+		})
+	}
 }
 
 // Clone returns a deep copy suitable for transfer across ownership boundaries.

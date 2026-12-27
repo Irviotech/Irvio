@@ -18,12 +18,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amnezia-vpn/amneziawg-go/v3/bse"
+
 	"github.com/Irviodotnet/Irvio/internal/tunnellease"
 	"github.com/Irviodotnet/Irvio/internal/windivert"
 	"github.com/Irviodotnet/Irvio/internal/winroute"
 )
 
 func TestWindowsNativeExitGeneration(t *testing.T) {
+	testWindowsNativeExitGeneration(t, false, false)
+}
+
+func TestBSE2WindowsNativeExitGeneration(t *testing.T) {
+	testWindowsNativeExitGeneration(t, true, false)
+}
+
+func TestBSE2ControlledWindowsNativeExitGeneration(t *testing.T) {
+	testWindowsNativeExitGeneration(t, true, true)
+}
+
+func testWindowsNativeExitGeneration(t *testing.T, required, controlled bool) {
 	if os.Getenv("IRVIO_WINDOWS_EXIT_GENERATION") != "1" || os.Getenv("IRVIO_DIVERT_TEST_SERVICE") != "running" {
 		t.Skip("requires isolated SYSTEM VM with explicitly owned running driver")
 	}
@@ -63,6 +77,19 @@ func TestWindowsNativeExitGeneration(t *testing.T) {
 	}
 	conn.Close()
 	c, binding := generationConfig(t)
+	if required {
+		c.Obfuscation, c.BSE = runtimeBSEFixture(t)
+	}
+	if controlled {
+		c.BSE.Domain, err = bse.NewHighResolutionSendDomain(1000000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mode := bse.ModeProfile{MinSlots: 2, MaxSlots: 4, MinInterval: 100 * time.Microsecond, MaxInterval: 250 * time.Microsecond, MinOuterBytes: 128, MaxOuterBytes: uint32(c.BSE.OuterMTU)}
+		c.BSE.ModePolicy = bse.ModePolicy{ActivityWindow: 100 * time.Millisecond, BulkQueueBytes: 16 * 1024}
+		c.BSE.Schedule = bse.ScheduleProfile{Active: mode, Bulk: mode, MaxHold: time.Millisecond}
+		c.BSE.ControlledScheduler = true
+	}
 	c.TUNName = fmt.Sprintf("IRVIO-G%d", os.Getpid())
 	device, err := newWindowsExitDevice(ctx, c, filepath.Join(t.TempDir(), "control"))
 	if device != nil {
@@ -111,7 +138,13 @@ func TestWindowsNativeExitGeneration(t *testing.T) {
 	})
 	exchange := func(p generationClient, id uint16) {
 		t.Logf("DNS_SEND lease=%d query=%d", p.lease.ID[0], id)
-		reply := generationExchange(t, p.tun, generationPacket(p.lease.IPv4.Addr(), oracle, question(id)))
+		packet := generationPacket(p.lease.IPv4.Addr(), oracle, question(id))
+		var reply []byte
+		if required {
+			reply = generationColdProbe(t, p.tun, packet)
+		} else {
+			reply = generationExchange(t, p.tun, packet)
+		}
 		if len(reply) < 40 || netip.AddrFrom4([4]byte(reply[12:16])) != oracle || netip.AddrFrom4([4]byte(reply[16:20])) != p.lease.IPv4.Addr() || binary.BigEndian.Uint16(reply[20:22]) != 53 || binary.BigEndian.Uint16(reply[22:24]) != 30000 || binary.BigEndian.Uint16(reply[28:30]) != id || reply[30]&0x80 == 0 || reply[31]&15 != 0 {
 			t.Fatal("invalid encrypted DNS reply")
 		}
@@ -120,10 +153,35 @@ func TestWindowsNativeExitGeneration(t *testing.T) {
 	for _, p := range clients {
 		exchange(p, base+uint16(p.lease.ID[0]))
 	}
+	if controlled {
+		// Cold Noise traffic may use the ordinary path; exercise each confirmed peer separately.
+		for round := uint16(0); round < 3; round++ {
+			for i, p := range clients {
+				exchange(p, base+100+round*10+uint16(i))
+			}
+		}
+	}
 	if err := g.RevokeLease(ctx, clients[0].lease, tunnellease.RevokeExplicitRelease); err != nil {
 		t.Fatal(err)
 	}
 	exchange(clients[1], base+20)
+	if controlled {
+		exitTransport := g.transport
+		t.Cleanup(func() {
+			stats := exitTransport.BSEStats()
+			t.Logf("CONTROLLED_EXIT scheduled=%d completed=%d failed=%d", stats.ScheduledBatches, stats.CompletedSchedules, stats.FailedSchedules)
+			if stats.ScheduledBatches == 0 || stats.CompletedSchedules == 0 {
+				t.Error("Exit scheduler was not exercised")
+			}
+			for i, p := range clients {
+				s := p.transport.BSEStats()
+				t.Logf("CONTROLLED_CLIENT index=%d scheduled=%d completed=%d failed=%d", i, s.ScheduledBatches, s.CompletedSchedules, s.FailedSchedules)
+				if s.ScheduledBatches == 0 {
+					t.Error("client scheduler was not exercised", i)
+				}
+			}
+		})
+	}
 	if err := g.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -133,5 +191,5 @@ func TestWindowsNativeExitGeneration(t *testing.T) {
 	if _, err := net.InterfaceByName(c.TUNName); err == nil {
 		t.Fatal("native Exit adapter residue")
 	}
-	t.Log("native_generation: five encrypted peers, six public DNS replies, isolated revoke, cleanup PASS")
+	t.Log("native_generation: five encrypted peers, public DNS replies, isolated revoke, cleanup PASS")
 }

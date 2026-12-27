@@ -29,6 +29,13 @@ func TestPrivateRuntimeActualHostDNS(t *testing.T) {
 	testPrivateRuntime(t, privateRuntimeCase{hostDNS: true})
 }
 
+func TestBSE2ControlledPrivateRuntimeActualHostDNS(t *testing.T) {
+	if os.Getenv("IRVIO_PRIVATE_HOST_DNS") != "1" {
+		t.Skip("requires explicit disposable host namespace DNS acceptance")
+	}
+	testPrivateRuntime(t, privateRuntimeCase{hostDNS: true, bse: true, controlledBSE: true})
+}
+
 func attachPrivateDNSHost(t *testing.T, lab *lab, namespaces []string, ips []netip.Addr) {
 	t.Helper()
 	self, err := os.Readlink("/proc/self/ns/net")

@@ -15,6 +15,7 @@ import (
 
 // Capture the lifetime owner so generation changes and teardown retain final plaintext totals.
 func (d *Daemon) TrafficSource() trafficstats.Source {
+	client := d.clientTraffic
 	var plane *windowsExitDataPlane
 	if d.exitServer != nil {
 		plane, _ = d.exitServer.plane.(*windowsExitDataPlane)
@@ -26,6 +27,10 @@ func (d *Daemon) TrafficSource() trafficstats.Source {
 			bytes := plane.traffic.Snapshot()
 			result.MyUpload, result.MyDownload, result.SharedUpload = bytes.MyUpload, bytes.MyDownload, bytes.SharedUpload
 			result.MyValid, result.DownloadValid, result.SharedValid = true, true, true
+		}
+		if client != nil {
+			result.MyUpload, result.MyDownload = client.traffic.Bytes()
+			result.MyValid, result.DownloadValid = true, true
 		}
 		return result
 	}

@@ -85,6 +85,7 @@ type Node struct {
 	bootstrapPeers  []peer.AddrInfo
 	rebootstrapMu   sync.Mutex
 	nextRebootstrap time.Time
+	probeOffset     int
 	publisher       *irvioprotocol.PublisherState
 	controlMark     uint32
 	server          *irvioprotocol.AnnouncementServer
@@ -300,38 +301,40 @@ func (n *Node) EnsureRoutingPeers(ctx context.Context) error {
 	if !waitForRoutingPeer(ctx, n.dht, 2*time.Second) {
 		// Validate evicted peers with a DHT request; existing connections may not emit Identify again.
 		probeCtx, stop := context.WithTimeout(ctx, 3*time.Second)
-		reconnect := false
-		for _, info := range n.bootstrapPeers {
-			if probeCtx.Err() != nil || n.dht.RoutingTable().Size() > 0 {
-				break
+		n.probeOffset = probeBootstrapPeers(probeCtx, n.bootstrapPeers, n.probeOffset, func(ctx context.Context, id peer.ID) bool {
+			if n.dht.RoutingTable().Size() > 0 {
+				return true
 			}
-			peerCtx, cancel := context.WithTimeout(probeCtx, time.Second)
-			pingErr := n.dht.Ping(peerCtx, info.ID)
-			cancel()
-			if pingErr == nil {
-				// TryAddPeer still applies the DHT routing-table filters.
-				_, _ = n.dht.RoutingTable().TryAddPeer(info.ID, true, true)
-			} else if ctx.Err() == nil && len(n.host.Network().ConnsToPeer(info.ID)) > 0 {
-				// Only a DHT-unresponsive bootstrap connection is reopened.
-				_ = n.host.Network().ClosePeer(info.ID)
-				reconnect = true
+			if err := n.dht.Ping(ctx, id); err == nil {
+				_, _ = n.dht.RoutingTable().TryAddPeer(id, true, true)
 			}
-		}
+			return n.dht.RoutingTable().Size() > 0
+		})
 		stop()
-		if reconnect && n.dht.RoutingTable().Size() == 0 {
-			if err := bootstrap.Connect(ctx, n.host, n.bootstrapPeers, n.logger); err != nil {
-				return fmt.Errorf("reconnect DHT-unresponsive bootstrap peers: %w", err)
-			}
-			if err := n.dht.Bootstrap(ctx); err != nil {
-				return fmt.Errorf("bootstrap Kademlia after reconnect: %w", err)
-			}
-		}
 		if !waitForRoutingPeer(ctx, n.dht, 2*time.Second) {
 			return fmt.Errorf("Kademlia routing table remained empty after rebootstrap")
 		}
 	}
 	n.logger.Info("DHT_REBOOTSTRAP_COMPLETE", "peer_id", n.host.ID(), "routing_peers", n.dht.RoutingTable().Size())
 	return nil
+}
+
+// Resume at the next untested peer after the shared budget expires.
+func probeBootstrapPeers(ctx context.Context, peers []peer.AddrInfo, next int, probe func(context.Context, peer.ID) bool) int {
+	for range peers {
+		if ctx.Err() != nil {
+			break
+		}
+		id := peers[next].ID
+		next = (next + 1) % len(peers)
+		one, cancel := context.WithTimeout(ctx, time.Second)
+		ready := probe(one, id)
+		cancel()
+		if ready {
+			break
+		}
+	}
+	return next
 }
 
 func parseDHTMode(value string) (dht.ModeOpt, error) {

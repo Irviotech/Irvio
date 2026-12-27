@@ -17,6 +17,7 @@ import (
 
 // TrafficSource captures owners after Start; sampling avoids mutable daemon fields and preserves final counts.
 func (d *Daemon) TrafficSource() trafficstats.Source {
+	client := d.clientTraffic
 	var own, shared, download func() (uint64, error)
 	var plane *exitDataPlane
 	if d.protection != nil {
@@ -46,6 +47,10 @@ func (d *Daemon) TrafficSource() trafficstats.Source {
 		if download != nil {
 			bytes, err := download()
 			result.MyDownload, result.DownloadValid = bytes, err == nil
+		}
+		if client != nil {
+			result.MyUpload, result.MyDownload = client.traffic.Bytes()
+			result.MyValid, result.DownloadValid = true, true
 		}
 		if plane == nil {
 			result.ClientsValid = true

@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"golang.org/x/sys/windows/svc"
 	"io"
 	"log/slog"
 	"net"
@@ -23,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amnezia-vpn/amneziawg-go/v3/bse"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/tuntest"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -42,6 +44,35 @@ import (
 	"github.com/Irviodotnet/Irvio/internal/wfp"
 	"github.com/Irviodotnet/Irvio/internal/winroute"
 )
+
+type nativeDPRecoveryService struct{}
+
+func (nativeDPRecoveryService) Execute(_ []string, _ <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+	status <- svc.Status{State: svc.StartPending}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store, err := wfp.NewStore(nativeDPOwner())
+	if err != nil {
+		return true, 1
+	}
+	if err := store.Remove(ctx); err != nil {
+		return true, 2
+	}
+	return false, 0
+}
+
+func TestWindowsNativeClientDPRecoveryService(t *testing.T) {
+	isService, err := svc.IsWindowsService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isService {
+		t.Skip("owned native lab boot-recovery service only")
+	}
+	if err := svc.Run(nativeDPOwner().ServiceName, nativeDPRecoveryService{}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func nativeDPOwner() wfp.Config {
 	return wfp.Config{Provider: windows.GUID{Data1: 0xb6f22314, Data2: 0xe698, Data3: 0x4ed9, Data4: [8]byte{0x90, 0x35, 0x83, 0x15, 0x3a, 0x1a, 0x66, 0x17}},
@@ -71,11 +102,33 @@ type nativeDPCloser func() error
 func (f nativeDPCloser) Close() error { return f() }
 
 func TestWindowsNativeClientDataPlane(t *testing.T) {
+	testWindowsNativeClientDataPlane(t, false, false, false)
+}
+
+func TestBSE2WindowsNativeClientDataPlane(t *testing.T) {
+	testWindowsNativeClientDataPlane(t, true, false, false)
+}
+
+func TestBSE2ControlledWindowsNativeClientDataPlane(t *testing.T) {
+	testWindowsNativeClientDataPlane(t, true, true, false)
+}
+
+func TestBSE2ControlledWindowsNativeClientWANLeak(t *testing.T) {
+	testWindowsNativeClientDataPlane(t, true, true, true)
+}
+
+func testWindowsNativeClientDataPlane(t *testing.T, required, controlled, wan bool) {
 	if os.Getenv("IRVIO_CLIENT_DP_NATIVE") != "1" {
 		t.Skip("disposable SYSTEM VM only; this fixture uses a test BIND callback, not network BIND")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	probeWAN := func(stage string, allowed bool) {
+		if wan {
+			bseNativeWANProbe(t, ctx, stage, allowed)
+		}
+	}
+	probeWAN("baseline", true)
 	store, err := wfp.NewStore(nativeDPOwner())
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +159,7 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	probeWAN("protected-no-exit", false)
 	updater, err := backend.NetworkUpdater(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +181,36 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 	t.Cleanup(func() { transports.Close() })
 	privateA, publicA, idA := nativeDPIdentity(t)
 	privateB, publicB, idB := nativeDPIdentity(t)
+	var localProfile, remoteProfile awg.Config
+	var agreed sessionBSEProfile
+	if required {
+		localProfile.Obfuscation, localProfile.BSE = runtimeBSEFixture(t)
+		remoteProfile.Obfuscation, remoteProfile.BSE = runtimeBSEFixture(t)
+		if controlled {
+			for _, profile := range []*awg.Config{&localProfile, &remoteProfile} {
+				profile.BSE.Domain, err = bse.NewHighResolutionSendDomain(1000000)
+				if err != nil {
+					t.Fatal(err)
+				}
+				mode := bse.ModeProfile{MinSlots: 2, MaxSlots: 4, MinInterval: 100 * time.Microsecond, MaxInterval: 250 * time.Microsecond, MinOuterBytes: 128, MaxOuterBytes: uint32(profile.BSE.OuterMTU)}
+				profile.BSE.ModePolicy = bse.ModePolicy{ActivityWindow: 100 * time.Millisecond, BulkQueueBytes: 16 * 1024}
+				profile.BSE.Schedule = bse.ScheduleProfile{Active: mode, Bulk: mode, MaxHold: time.Millisecond}
+				profile.BSE.ControlledScheduler = true
+			}
+		}
+		remoteProfile.Obfuscation.HeaderProtection = awg.HeaderProtectionKey{9}
+		agreed.HP = remoteProfile.Obfuscation.HeaderProtection
+		agreed.Template, err = remoteProfile.BSETemplateHash()
+		if err != nil {
+			t.Fatal(err)
+		}
+		agreed.Resolved, err = remoteProfile.ProfileHash()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	plane, err := NewClientDataPlane(ClientDataPlaneConfig{LocalPeer: idA.String(), PrivateKey: privateA, TUNName: "IRVIO-DP", Transports: transports,
+		Obfuscation: localProfile.Obfuscation, BSE: localProfile.BSE,
 		Platform: ClientDataPlanePlatform{Protection: updater, JournalDirectory: filepath.Join(t.TempDir(), "private"), DNSServers: []netip.Addr{netip.MustParseAddr("1.1.1.1")}}})
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +246,7 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 			}
 			remoteTUN := tuntest.NewChannelTUN()
 			remote, err := awg.NewTransport(awg.Config{Mux: remoteMux, NetworkGeneration: generation.ID(), TUN: remoteTUN.TUN(), PrivateKey: privateB,
+				Obfuscation: remoteProfile.Obfuscation, BSE: remoteProfile.BSE,
 				Peers: []awg.PeerConfig{{RemotePeer: idA, PublicKey: publicA, Endpoint: endpoint(idA, localAddress), AllowedIPs: []netip.Prefix{lease.IPv4}}}})
 			if err != nil {
 				t.Fatal(err)
@@ -189,9 +273,10 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 				}
 			}()
 			defer func() { close(done); wg.Wait() }()
-			request := InstallRequest{LocalPeer: idA, RemotePeer: idB, Transport: generation, ICE: &iceconnect.ConnectedSession{}, SelectedEndpoint: endpoint(idB, remoteAddress), RemoteAWGKey: publicB, RemoteAWGKeyEpoch: 1, Lease: lease,
+			request := InstallRequest{LocalPeer: idA, RemotePeer: idB, Transport: generation, ICE: &iceconnect.ConnectedSession{}, SelectedEndpoint: endpoint(idB, remoteAddress), RemoteAWGKey: publicB, RemoteAWGKeyEpoch: 1, Lease: lease, BSEProfile: agreed,
 				TunnelControl: []netip.Prefix{netip.MustParsePrefix("10.253.239.1/32")}, TunnelControlEndpoint: netip.MustParseAddrPort("10.253.239.1:51822")}
 			request.BeforeUserRoutes = func(context.Context) (io.Closer, error) {
+				probeWAN(fmt.Sprintf("pre-bind-%d", gen), false)
 				snap, err := store.Inspect(ctx)
 				if err != nil {
 					return nil, err
@@ -241,7 +326,25 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			nativeDPRoundTrip(t, true)
+			nativeDPRoundTrip(t, true, required)
+			probeWAN(fmt.Sprintf("active-%d", gen), false)
+			if controlled {
+				for probe := 0; probe < 20; probe++ {
+					nativeDPRoundTrip(t, true, true)
+				}
+				stats := remote.BSEStats()
+				t.Logf("BSE_NATIVE_CLIENT_REMOTE generation=%d stats=%+v", gen, stats)
+				if stats.ScheduledBatches == 0 || stats.FailedSchedules != 0 || stats.BudgetRejectedUsefulDatagrams != 0 {
+					t.Fatal("remote controlled scheduler coverage or delivery failed", stats)
+				}
+				plane.mu.Lock()
+				clientStats := plane.current.transport.BSEStats()
+				plane.mu.Unlock()
+				t.Logf("BSE_NATIVE_CLIENT_LOCAL generation=%d stats=%+v", gen, clientStats)
+				if clientStats.ScheduledBatches == 0 || clientStats.FailedSchedules != 0 || clientStats.BudgetRejectedUsefulDatagrams != 0 {
+					t.Fatal("native client controlled scheduler coverage or delivery failed", clientStats)
+				}
+			}
 			stale, err := plane.Install(ctx, request)
 			if err != nil {
 				t.Fatal(err)
@@ -256,6 +359,7 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 				t.Fatal(err)
 			}
 			nativeDPRoundTrip(t, false)
+			probeWAN(fmt.Sprintf("migration-%d", gen), false)
 			previous = resource
 			t.Logf("generation=%d real Wintun/AWG roundtrip; pre-BIND and migration user packets blocked; stale promotion and Close fenced", gen)
 		}()
@@ -272,6 +376,7 @@ func TestWindowsNativeClientDataPlane(t *testing.T) {
 	if err := installation.Remove(ctx); err != nil {
 		t.Fatal(err)
 	}
+	probeWAN("after-disconnect", true)
 }
 
 func nativeDPIdentity(t *testing.T) (awg.Key, awg.Key, peer.ID) {
@@ -296,7 +401,7 @@ func nativeDPIdentity(t *testing.T) (awg.Key, awg.Key, peer.ID) {
 	return private, public, id
 }
 
-func nativeDPRoundTrip(t *testing.T, want bool) {
+func nativeDPRoundTrip(t *testing.T, want bool, retry ...bool) {
 	t.Helper()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP("10.253.239.2")})
 	if err != nil {
@@ -305,6 +410,29 @@ func nativeDPRoundTrip(t *testing.T, want bool) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(1200 * time.Millisecond))
 	message := []byte("irvio-native-installer-roundtrip")
+	if want && len(retry) != 0 && retry[0] {
+		deadline := time.Now().Add(5 * time.Second)
+		for attempts := 1; time.Now().Before(deadline); attempts++ {
+			_ = c.SetDeadline(deadline)
+			if _, err := c.WriteToUDP(message, &net.UDPAddr{IP: net.ParseIP("10.253.239.1"), Port: 49497}); err != nil {
+				t.Fatal(err)
+			}
+			_ = c.SetReadDeadline(minTime(deadline, time.Now().Add(100*time.Millisecond)))
+			buf := make([]byte, 256)
+			n, _, err := c.ReadFromUDP(buf)
+			if err == nil {
+				if !bytes.Equal(buf[:n], message) {
+					t.Fatal("invalid BSE UDP echo")
+				}
+				t.Logf("native BSE UDP echo after %d application probe(s)", attempts)
+				return
+			}
+			if e, ok := err.(net.Error); !ok || !e.Timeout() {
+				t.Fatal(err)
+			}
+		}
+		t.Fatal("native BSE UDP echo deadline")
+	}
 	_, writeErr := c.WriteToUDP(message, &net.UDPAddr{IP: net.ParseIP("10.253.239.1"), Port: 49497})
 	buf := make([]byte, 256)
 	n, _, readErr := c.ReadFromUDP(buf)
@@ -314,6 +442,13 @@ func nativeDPRoundTrip(t *testing.T, want bool) {
 	if !want && readErr == nil {
 		t.Fatal("user packet completed before BIND callback")
 	}
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 func nativeDPReply(packet []byte) []byte {

@@ -17,8 +17,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Irviodotnet/Irvio/internal/awg"
 	"github.com/Irviodotnet/Irvio/internal/discovery"
 	"github.com/Irviodotnet/Irvio/internal/exitselector"
+	"github.com/Irviodotnet/Irvio/internal/geoipupdate"
 	"github.com/Irviodotnet/Irvio/internal/killswitch"
 	"github.com/Irviodotnet/Irvio/internal/localapi"
 	"github.com/Irviodotnet/Irvio/internal/privateaccess"
@@ -28,11 +30,13 @@ import (
 	"github.com/Irviodotnet/Irvio/internal/productruntime"
 	"github.com/Irviodotnet/Irvio/internal/rendezvous"
 	irvioruntime "github.com/Irviodotnet/Irvio/internal/runtime"
+	"github.com/Irviodotnet/Irvio/internal/splittunnel"
 	"github.com/Irviodotnet/Irvio/internal/trafficstats"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 type productOptions struct {
+	experimentalBSE   *awg.Config
 	platform          productPlatformOptions
 	role              productruntime.Role
 	dataDir           string
@@ -94,12 +98,19 @@ func runProductWithContext(root context.Context, options productOptions) (runErr
 	}
 	productCtx, cancelProduct := context.WithCancel(root)
 	defer cancelProduct()
-	controller := &desktopController{parent: productCtx, dataDir: options.dataDir, platform: options.platform,
+	controller := &desktopController{parent: productCtx, dataDir: options.dataDir, platform: options.platform, experimentalBSE: options.experimentalBSE,
 		bootstrap: manager, logger: options.logger, allowTest: options.allowTest, geoipDB: options.geoipDB,
 		intent: productintent.Store{Path: options.intentPath}, ensureProtection: options.ensureProtection,
 		cleanupProtection: options.cleanupProtection}
 	if err := configureProductDesktop(root, options, controller); err != nil {
 		return err
+	}
+	baseCleanup := controller.cleanupProtection
+	controller.cleanupProtection = func(ctx context.Context) error {
+		if err := controller.recoverSplitOSLocked(ctx); err != nil {
+			return err
+		}
+		return baseCleanup(ctx)
 	}
 	state, present, err := readProductIntent(root, controller)
 	if err != nil {
@@ -111,6 +122,9 @@ func runProductWithContext(root context.Context, options productOptions) (runErr
 				return fmt.Errorf("finish interrupted Disconnect: %w", err)
 			}
 			controller.recoveryPending = false
+		}
+		if err := controller.clearSplitLocked(); err != nil {
+			return err
 		}
 		if err := controller.intent.Clear(); err != nil {
 			return err
@@ -168,6 +182,11 @@ func runProductWithContext(root context.Context, options productOptions) (runErr
 		options.ready()
 	}
 	go controller.recoveryLoop(productCtx)
+	if !options.allowTest {
+		if path, err := productGeoIPPath(productOptions{}); err == nil && (options.geoipDB == "" || path == options.geoipDB) {
+			go controller.geoUpdater.Schedule(productCtx, path)
+		}
+	}
 	idleStopped := make(chan struct{})
 	idleStopAfter := options.idleStopAfter
 	if idleStopAfter == 0 {
@@ -279,6 +298,8 @@ type desktopDaemon interface {
 var _ desktopDaemon = (*irvioruntime.Daemon)(nil)
 
 type desktopController struct {
+	geoUpdater        geoipupdate.Updater
+	experimentalBSE   *awg.Config
 	platform          productPlatformOptions
 	traffic           atomic.Pointer[trafficstats.Session]
 	statusCache       atomic.Pointer[irvioruntime.Status]
@@ -308,6 +329,9 @@ type desktopController struct {
 	desiredCountry     exitselector.CountryIntent
 	desiredPrivate     privateProductIntent
 	privateStore       *privateaccess.Store
+	splitStore         *splittunnel.Store
+	splitJournal       *splittunnel.ActiveJournal
+	splitSession       string
 	countries          rendezvous.AvailableCountries
 	countriesAt        time.Time
 	countryView        countryPresenceView
@@ -505,25 +529,31 @@ func (d *desktopController) connectLocked(ctx context.Context, country exitselec
 	if err != nil || len(addresses) == 0 {
 		return fmt.Errorf("import a IRVIO bootstrap bundle before CONNECT: %w", irvioruntime.ErrInvalidConfig)
 	}
-	config, err := resolveProductDaemon(productOptions{role: productruntime.Desktop,
+	config, err := resolveProductDaemon(productOptions{role: productruntime.Desktop, experimentalBSE: d.experimentalBSE,
 		dataDir: d.dataDir, logger: d.logger, allowTest: d.allowTest, geoipDB: d.geoipDB, platform: d.platform}, addresses, country)
 	if err != nil {
 		return err
 	}
 	d.applyWarmDiscovery(&config)
-	daemon, err := irvioruntime.NewDaemon(config)
-	if err != nil {
-		return err
-	}
 	if err := d.ensureProtection(ctx); err != nil {
 		return fmt.Errorf("protect ConnectIntent: %w", err)
 	}
 	d.recoveryPending = true
 	if persist {
-		if err := d.intent.Want(string(country)); err != nil {
+		if err := d.freezeSplitLocked(); err != nil {
+			return err
+		}
+		if err := d.intent.WantWithPolicy(string(country), d.splitSession); err != nil {
 			return fmt.Errorf("persist ConnectIntent: %w", err)
 		}
 		d.desiredCountry = country
+	}
+	if err := d.configureSplitLocked(config.Production); err != nil {
+		return err
+	}
+	daemon, err := irvioruntime.NewDaemon(config)
+	if err != nil {
+		return err
 	}
 	return d.startDaemonLocked(ctx, daemon, persist, true)
 }
@@ -665,6 +695,9 @@ func (d *desktopController) finishTeardownLocked() error {
 	if err := finishProductPlatformTeardown(d); err != nil {
 		return err
 	}
+	if err := d.clearSplitLocked(); err != nil {
+		return err
+	}
 	if err := d.intent.Clear(); err != nil {
 		return err
 	}
@@ -742,7 +775,7 @@ func (d *desktopController) Close(ctx context.Context) error {
 		return err
 	}
 	if d.daemon == nil {
-		return d.closePrivateStoreLocked()
+		return errors.Join(d.closePrivateStoreLocked(), d.closeSplitStoresLocked())
 	}
 	d.bootstrap.Detach()
 	err := d.daemon.Close(ctx)
@@ -751,7 +784,7 @@ func (d *desktopController) Close(ctx context.Context) error {
 			session.Stop()
 		}
 		d.releaseDaemonLocked()
-		err = d.closePrivateStoreLocked()
+		err = errors.Join(d.closePrivateStoreLocked(), d.closeSplitStoresLocked())
 	}
 	return err
 }

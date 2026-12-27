@@ -24,6 +24,7 @@ import (
 
 	"github.com/Irviodotnet/Irvio/internal/awg"
 	"github.com/Irviodotnet/Irvio/internal/networkstate"
+	"github.com/Irviodotnet/Irvio/internal/trafficstats"
 	"github.com/Irviodotnet/Irvio/internal/tunnel"
 	"github.com/Irviodotnet/Irvio/internal/tunnellease"
 )
@@ -34,6 +35,7 @@ type ClientDataPlaneConfig struct {
 	TUNName        string
 	MTU            int
 	Obfuscation    awg.ObfuscationConfig
+	BSE            *awg.BSEConfig
 	OuterMark      uint32
 	Bypass         []netip.Prefix
 	HandshakeRetry uint32
@@ -42,8 +44,9 @@ type ClientDataPlaneConfig struct {
 }
 
 type ClientDataPlane struct {
-	config ClientDataPlaneConfig
-	next   atomic.Uint64
+	traffic trafficstats.IPBytes
+	config  ClientDataPlaneConfig
+	next    atomic.Uint64
 
 	mu           sync.Mutex
 	current      *installedClientDataPlane
@@ -54,6 +57,7 @@ type ClientDataPlane struct {
 }
 
 type installedClientDataPlane struct {
+	bseProfile sessionBSEProfile
 	token      uint64
 	remoteKey  awg.Key
 	remotePeer string
@@ -78,6 +82,11 @@ type stagedClientDataPlane struct {
 }
 
 func NewClientDataPlane(config ClientDataPlaneConfig) (*ClientDataPlane, error) {
+	profile, err := awg.SnapshotBSE(config.Obfuscation, config.BSE)
+	if err != nil {
+		return nil, err
+	}
+	config.BSE = profile
 	if config.LocalPeer == "" || config.PrivateKey == (awg.Key{}) || config.Transports == nil {
 		return nil, ErrInvalidConfig
 	}
@@ -111,6 +120,9 @@ func (p *ClientDataPlane) Install(ctx context.Context, request InstallRequest) (
 		return nil, err
 	}
 	if err := validateClientInstall(request); err != nil {
+		return nil, err
+	}
+	if _, err := request.BSEProfile.resolve(awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE}); err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
@@ -309,6 +321,14 @@ func (p *ClientDataPlane) updateSameGeneration(ctx context.Context, current *ins
 }
 
 func (p *ClientDataPlane) createInstalled(ctx context.Context, owner tunnel.DeviceOwner, token uint64, request InstallRequest) (_ *installedClientDataPlane, resultErr error) {
+	resolved, err := request.BSEProfile.resolve(awg.Config{Obfuscation: p.config.Obfuscation, BSE: p.config.BSE})
+	if err != nil {
+		return nil, err
+	}
+	resolved, err = limitBSEToGeneration(resolved, request.Transport)
+	if err != nil {
+		return nil, localPromotionFailure("bse_underlay_ceiling", err)
+	}
 	var diagnosticMu sync.Mutex
 	var diagnostic []string
 	trace := func(f string, a ...any) {
@@ -329,9 +349,9 @@ func (p *ClientDataPlane) createInstalled(ctx context.Context, owner tunnel.Devi
 	}
 	transport, err := awg.NewTransport(awg.Config{
 		Mux: request.Transport.Mux(), NetworkGeneration: request.Transport.ID(),
-		TUN: borrowed, PrivateKey: p.config.PrivateKey,
+		TUN: p.traffic.Wrap(borrowed, request.TunnelControlEndpoint), PrivateKey: p.config.PrivateKey,
 		Peers:       []awg.PeerConfig{clientPeerConfig(request)},
-		Obfuscation: p.config.Obfuscation, HandshakeRetrySeconds: p.config.HandshakeRetry,
+		Obfuscation: resolved.Obfuscation, BSE: resolved.BSE, HandshakeRetrySeconds: p.config.HandshakeRetry,
 		Logger: &device.Logger{Verbosef: trace, Errorf: trace},
 	})
 	if err != nil {
@@ -339,7 +359,8 @@ func (p *ClientDataPlane) createInstalled(ctx context.Context, owner tunnel.Devi
 		return nil, localPromotionFailure("create_awg_transport", err)
 	}
 	installed := &installedClientDataPlane{
-		token: token, remoteKey: request.RemoteAWGKey, remotePeer: request.RemotePeer.String(),
+		bseProfile: request.BSEProfile,
+		token:      token, remoteKey: request.RemoteAWGKey, remotePeer: request.RemotePeer.String(),
 		lease: request.Lease, generation: request.Transport.ID(), tun: owner, transport: transport,
 	}
 	defer func() {
@@ -396,7 +417,7 @@ func leaseAddresses(lease tunnellease.Lease) []netip.Prefix {
 }
 
 func sameLeasePath(current *installedClientDataPlane, request InstallRequest) bool {
-	return current.remotePeer == request.RemotePeer.String() &&
+	return current.bseProfile == request.BSEProfile && current.remotePeer == request.RemotePeer.String() &&
 		current.lease.ID == request.Lease.ID &&
 		current.lease.IPv4 == request.Lease.IPv4 && current.lease.IPv6 == request.Lease.IPv6
 }

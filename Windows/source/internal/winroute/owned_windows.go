@@ -103,7 +103,10 @@ func splitPrefixes(ipv4, ipv6 bool) []netip.Prefix {
 }
 
 func validateRouteRecord(r routeRecord) error {
-	if (r.Version != 1 && r.Version != 2) || len(r.Prefixes) > 4 || (r.Version == 2 && (len(r.Prefixes) == 0 || len(r.Prefixes) > 2)) {
+	if (r.Version != 1 && r.Version != 2 && r.Version != 3) ||
+		(r.Version == 1 && len(r.Prefixes) > 4) ||
+		(r.Version == 2 && (len(r.Prefixes) == 0 || len(r.Prefixes) > 2)) ||
+		(r.Version == 3 && (len(r.Prefixes) == 0 || len(r.Prefixes) > MaxSelectedDestinations)) {
 		return fmt.Errorf("invalid tunnel route journal")
 	}
 	if len(r.Prefixes) == 0 {
@@ -119,8 +122,8 @@ func validateRouteRecord(r routeRecord) error {
 	seen := map[netip.Prefix]bool{}
 	for _, p := range r.Prefixes {
 		valid := slices.Contains(allowed, p)
-		if r.Version == 2 {
-			valid = p.IsValid() && p.Bits() == p.Addr().BitLen() && p.Addr().IsGlobalUnicast() && !p.Addr().Is4In6()
+		if r.Version == 2 || r.Version == 3 {
+			valid = p.IsValid() && p.Bits() == p.Addr().BitLen() && p.Addr().IsGlobalUnicast() && !p.Addr().Is4In6() && p.Addr().Zone() == ""
 		}
 		if !valid || seen[p] {
 			return fmt.Errorf("invalid or duplicate journal route")

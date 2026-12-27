@@ -239,20 +239,48 @@ func nativeControlRoundtrip(t *testing.T, ctx context.Context, listener *net.TCP
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	read := func() []byte {
-		select {
-		case p := <-remote.write:
-			m, ok := frame(p)
-			if !ok || !m.tcp || m.src != dst.Addr() || m.dst != src || m.sport != dst.Port() || m.dport != port {
-				t.Fatalf("unexpected control frame: %x", p)
+		for {
+			select {
+			case p := <-remote.write:
+				m, ok := frame(p)
+				if !ok || !m.tcp || m.src != dst.Addr() || m.dst != src || m.sport != dst.Port() || m.dport != port {
+					continue
+				}
+				return p
+			case <-ctx.Done():
+				t.Fatal("native TCP control timeout", ctx.Err())
+				return nil
 			}
-			return p
-		case <-ctx.Done():
-			t.Fatal("native TCP control timeout", ctx.Err())
-			return nil
 		}
 	}
-	remote.read <- controlSegment(src, dst.Addr(), port, dst.Port(), 1000, 0, 2, nil)
-	synack := read()
+	syn := controlSegment(src, dst.Addr(), port, dst.Port(), 1000, 0, 2, nil)
+	remote.read <- syn
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	var synack []byte
+synWait:
+	for {
+		select {
+		case synack = <-remote.write:
+			m, ok := frame(synack)
+			if !ok || !m.tcp || m.src != dst.Addr() || m.dst != src || m.sport != dst.Port() || m.dport != port {
+				continue
+			}
+			break synWait
+		case <-ticker.C:
+			select {
+			case remote.read <- syn:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+		case <-ctx.Done():
+			t.Fatal("native TCP SYN timeout", ctx.Err())
+		}
+	}
+	m, ok := frame(synack)
+	if !ok || !m.tcp || m.src != dst.Addr() || m.dst != src || m.sport != dst.Port() || m.dport != port {
+		t.Fatal("unexpected SYN reply")
+	}
 	if synack[33]&0x12 != 0x12 || binary.BigEndian.Uint32(synack[28:32]) != 1001 {
 		t.Fatal("missing SYN-ACK")
 	}

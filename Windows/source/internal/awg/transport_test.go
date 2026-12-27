@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/tuntest"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/pion/ice/v4"
@@ -218,16 +219,16 @@ func TestWaitHandshakeRetriesCrossedKeyRotation(t *testing.T) {
 	sendInner(t, pair.tunA, pair.tunB, innerPacket(pair.innerA, pair.innerB, 12))
 }
 
-func TestPinnedUpstreamTransportPaddingBoundary(t *testing.T) {
-	mux := newDataMux(t, netip.MustParseAddr("127.0.0.1"), false)
-	private, _ := testAWGKeyPair(t, 11)
-	config := Config{
-		Mux: mux, NetworkGeneration: 1, TUN: tuntest.NewChannelTUN().TUN(), PrivateKey: private,
-		Obfuscation: testObfuscation(),
-	}
-	config.Obfuscation.TransportPadding = 25
-	if _, err := NewTransport(config); !errors.Is(err, ErrTransportPaddingUnsupported) {
-		t.Fatalf("nonzero S4 error = %v", err)
+func TestLocalForkNonzeroTransportPadding(t *testing.T) {
+	outer := netip.MustParseAddr("127.0.0.1")
+	config := testObfuscation()
+	config.TransportPadding = 25
+	pair := newAWGTestPairWithMuxes(t, newDataMux(t, outer, false), newDataMux(t, outer, false), outer, outer, "10.90.0.1", "10.90.0.2", icesession.NetworkUDP4, config)
+	pair.establishHandshake(t)
+	pair.sendBothDirections(t)
+	config.TransportPadding = 65535
+	if err := config.validate(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("oversized S4 accepted: %v", err)
 	}
 }
 
@@ -276,7 +277,17 @@ func newAWGTestPairWithMuxes(
 	outerA, outerB netip.Addr,
 	innerAText, innerBText string,
 	network icesession.NetworkType,
+	overrides ...ObfuscationConfig,
 ) *awgTestPair {
+	t.Helper()
+	obfuscation := testObfuscation()
+	if len(overrides) > 0 {
+		obfuscation = overrides[0]
+	}
+	return newAWGTestPairWithProfile(t, muxA, muxB, outerA, outerB, innerAText, innerBText, network, obfuscation, nil)
+}
+
+func newAWGTestPairWithProfile(t *testing.T, muxA, muxB *socketmux.Mux, outerA, outerB netip.Addr, innerAText, innerBText string, network icesession.NetworkType, obfuscation ObfuscationConfig, profile *device.BSEConfig, ceilings ...int) *awgTestPair {
 	t.Helper()
 	privateA, publicA := testAWGKeyPair(t, 1)
 	privateB, publicB := testAWGKeyPair(t, 2)
@@ -287,18 +298,24 @@ func newAWGTestPairWithMuxes(
 	pathB := syntheticSelectedEndpoint(peerB, endpointB, network, 1)
 	innerA, innerB := netip.MustParseAddr(innerAText), netip.MustParseAddr(innerBText)
 	tunA, tunB := tuntest.NewChannelTUN(), tuntest.NewChannelTUN()
+	var ceiling int
+	if len(ceilings) != 0 {
+		ceiling = ceilings[0]
+	}
 	transportA, err := NewTransport(Config{
+		BSE: profile,
 		Mux: muxA, NetworkGeneration: 1, TUN: tunA.TUN(), PrivateKey: privateA,
-		Obfuscation: testObfuscation(),
-		Peers:       []PeerConfig{{RemotePeer: peerB, PublicKey: publicB, Endpoint: pathB, AllowedIPs: []netip.Prefix{netip.PrefixFrom(innerB, innerB.BitLen())}}},
+		Obfuscation: obfuscation,
+		Peers:       []PeerConfig{{BSEOuterMTU: ceiling, RemotePeer: peerB, PublicKey: publicB, Endpoint: pathB, AllowedIPs: []netip.Prefix{netip.PrefixFrom(innerB, innerB.BitLen())}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = transportA.Close() })
 	transportB, err := NewTransport(Config{
+		BSE: profile,
 		Mux: muxB, NetworkGeneration: 1, TUN: tunB.TUN(), PrivateKey: privateB,
-		Obfuscation: testObfuscation(),
+		Obfuscation: obfuscation,
 		Peers:       []PeerConfig{{RemotePeer: peerA, PublicKey: publicA, Endpoint: pathA, AllowedIPs: []netip.Prefix{netip.PrefixFrom(innerA, innerA.BitLen())}}},
 	})
 	if err != nil {

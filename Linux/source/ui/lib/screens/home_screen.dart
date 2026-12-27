@@ -6,12 +6,17 @@
 
 import 'package:flutter/material.dart';
 
+import '../widgets/panel.dart';
+import '../widgets/connection_selector.dart';
+
 import '../app/irvio_app_controller.dart';
 import '../l10n/irvio_localizations.dart';
 import '../models/country.dart';
 import '../models/irvio_models.dart';
 import '../widgets/connection_control.dart';
 import '../widgets/bootstrap_onboarding.dart';
+import '../widgets/bootstrap_discovery.dart';
+import '../irvio/website_bootstrap.dart';
 import '../widgets/country_flag.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -22,6 +27,12 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = controller.status;
+    if (controller.bootstrapDiscoveryActive) {
+      return BootstrapDiscovery(phase: controller.bootstrapDiscovery);
+    }
+    if (controller.bootstrapDiscovery == BootstrapDiscoveryPhase.manual) {
+      return BootstrapOnboarding(controller: controller);
+    }
     final privateActive =
         status.isPrivate || status.state == IrvioConnectionState.hosting;
     final bootstrap = controller.bootstrapState;
@@ -66,7 +77,8 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 17),
                   if (privateActive)
-                    Card(
+                    IrvioPanel(
+                      padding: EdgeInsets.zero,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -165,33 +177,14 @@ class _AvailableCountrySelector extends StatelessWidget {
           key: const Key('country-selector'),
           initialValue: connectedCountry.code,
           isExpanded: true,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Theme.of(context).cardColor,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Theme.of(context).dividerColor),
-            ),
-          ),
+          decoration: connectionSelectorDecoration(context),
           items: countries
               .map(
                 (country) => DropdownMenuItem(
                   value: country.code,
-                  child: Row(
-                    children: [
-                      CountryFlag(code: country.code),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Text(
-                          context.l10n.countryName(country.code),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                  child: ConnectionChoice(
+                    CountryFlag(code: country.code),
+                    context.l10n.countryName(country.code),
                   ),
                 ),
               )

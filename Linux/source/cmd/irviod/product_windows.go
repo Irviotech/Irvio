@@ -224,6 +224,15 @@ func resolveProductDaemon(o productOptions, addresses []string, country exitsele
 	if err := irvioruntime.RecoverWindowsDaemonResources(context.Background(), productDaemonPlatform(o.platform).JournalDirectory); err != nil {
 		return irvioruntime.DaemonConfig{}, err
 	}
+	if o.role == productruntime.Desktop {
+		port, changed, err := productruntime.PrepareListenPortForStart(o.dataDir)
+		if err != nil {
+			return irvioruntime.DaemonConfig{}, err
+		}
+		if changed && o.logger != nil {
+			o.logger.Info("PRODUCT_LISTEN_PORT_RESELECTED", "port", port)
+		}
+	}
 	pool := productruntime.BootstrapSTUNIPv4WithTestAddresses(addresses, o.allowTest)
 	path, err := productruntime.ResolveBootstrapUnderlay(pool, nil)
 	if err != nil {

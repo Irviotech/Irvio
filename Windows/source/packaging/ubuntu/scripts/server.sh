@@ -83,7 +83,7 @@ install_server() {
     install -m 0755 "$BUNDLE/uninstall.sh" "$stage/uninstall.sh"
     install -m 0644 "$BUNDLE/integration/systemd/irvio-server.service" "$stage/integration/systemd/"
     cp -a --no-preserve=ownership "$BUNDLE/licenses" "$stage/"
-    install -m 0644 "$BUNDLE/BUILD_INFO.json" "$BUNDLE/install.md" "$stage/"
+    install -m 0644 "$BUNDLE/BUILD_INFO.json" "$stage/"
     printf '%s\n' irvio-ubuntu-server-v1 > "$stage/INSTALL_MARKER"
     chmod -R go-w "$stage"
     chmod 0755 "$stage"

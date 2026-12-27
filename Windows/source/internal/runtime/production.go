@@ -202,6 +202,9 @@ func newProductionClient(
 	timeout time.Duration,
 	sharedInstaller SessionInstaller,
 ) (*productionClient, error) {
+	if config.BSE != nil {
+		return nil, fmt.Errorf("BSE requires brokered profile agreement: %w", ErrInvalidConfig)
+	}
 	renewalLead, renewalRetry, err := leaseRenewalTimings(config.LeaseTTL, config.LeaseRenewLead, config.LeaseRenewRetry)
 	if err != nil {
 		return nil, err
@@ -226,7 +229,7 @@ func newProductionClient(
 	} else {
 		owned, err := NewClientDataPlane(ClientDataPlaneConfig{
 			LocalPeer: node.PeerID().String(), PrivateKey: identityPrivate,
-			TUNName: config.TUNName, Obfuscation: config.Obfuscation,
+			TUNName: config.TUNName, Obfuscation: config.Obfuscation, BSE: config.BSE,
 			OuterMark: socketpolicy.Underlay, Bypass: config.Bypass,
 			Transports: transports, Platform: productionDataPlanePlatform(config),
 		})
@@ -308,7 +311,7 @@ func newProductionBrokeredClient(
 	} else {
 		owned, err := NewClientDataPlane(ClientDataPlaneConfig{
 			LocalPeer: node.PeerID().String(), PrivateKey: awgPrivate,
-			TUNName: config.TUNName, Obfuscation: config.Obfuscation,
+			TUNName: config.TUNName, Obfuscation: config.Obfuscation, BSE: config.BSE,
 			OuterMark: socketpolicy.Underlay, Bypass: config.Bypass,
 			Transports: transports, Platform: productionDataPlanePlatform(config),
 		})
@@ -327,7 +330,7 @@ func newProductionBrokeredClient(
 		SignedDescriptor: node.LocalSignedAnnouncement, Generation: transports.Current,
 		Provider: provider, PrivateTarget: config.PrivateTarget, Bindings: bindings, Installer: installer,
 		Validation: icesession.DefaultValidationConfig(), SignalConfig: icesignal.DefaultConfig(),
-		Obfuscation: config.Obfuscation, RenewalLead: renewalLead, RenewalRetry: renewalRetry,
+		Obfuscation: config.Obfuscation, BSE: config.BSE, RenewalLead: renewalLead, RenewalRetry: renewalRetry,
 		RequestTimeout: timeout, TUNName: config.TUNName, Logger: m12.logger,
 	})
 	if err != nil {
@@ -367,7 +370,7 @@ func newProductionExit(
 		WANName: config.ExitWANName, IPv4Pool: config.ExitIPv4Pool, IPv6Pool: config.ExitIPv6Pool,
 		Management: config.ExitManagement, Bypass: config.Bypass,
 		LeaseTTL: config.LeaseTTL, LeaseSweep: config.LeaseSweep,
-		RequestTimeout: timeout, MaxPending: maxPending, Obfuscation: config.Obfuscation, Logger: logger,
+		RequestTimeout: timeout, MaxPending: maxPending, Obfuscation: config.Obfuscation, BSE: config.BSE, Logger: logger,
 		M12Enabled: m12.Enabled, IdentityPrivate: node.IdentityPrivateKey(),
 		SignedDescriptor: node.LocalSignedAnnouncement, SessionControlPort: m12.SessionControlPort,
 	})

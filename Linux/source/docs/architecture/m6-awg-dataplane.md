@@ -43,13 +43,13 @@ github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260828
 upstream commit b5928efb6ca19f0153958460c3d141f04abc5c2e
 ```
 
-The dependency preflight found upstream issue
-[#168](https://github.com/amnezia-vpn/amneziawg-go/issues/168): a first
-transport packet can be prepared before the eventual S4 padding configuration
-is active. The pinned code still has that ordering. Hydra does not hide it:
-M6 rejects nonzero S4 with `ErrTransportPaddingUnsupported`. This is a
-conservative compatibility boundary, not an alternate cryptographic
-implementation.
+IRVIO v2 uses a local fork of this pinned dependency. Its TUN reader samples
+S4 after a blocked Read returns and relocates plaintext with checked bounds.
+The regression holds the first Read across configuration and tests S4=25
+with and without Header Protection. It failed against the original code and
+passes with the fork. Nonzero S4 is therefore permitted; production defaults
+remain unchanged. Live changes to the shared profile still require coordinated
+teardown rather than silently changing other peers' parameters.
 
 All other AWG settings and every peer are written through the upstream UAPI
 before `Device.Up`. Tests use a real nontrivial, explicitly non-secret fixture:

@@ -26,12 +26,13 @@ type IrvioBind struct {
 	data       *socketmux.Endpoint
 	generation networkstate.Generation
 
-	mu       sync.Mutex
-	open     bool
-	shutdown bool
-	context  context.Context
-	cancel   context.CancelFunc
-	counters bindCounters
+	mu         sync.Mutex
+	open       bool
+	shutdown   bool
+	context    context.Context
+	cancel     context.CancelFunc
+	counters   bindCounters
+	noFragment bool
 }
 
 var _ awgconn.Bind = (*IrvioBind)(nil)
@@ -176,7 +177,11 @@ func (b *IrvioBind) Send(buffers [][]byte, endpoint awgconn.Endpoint) error {
 	ctx := b.context
 	b.mu.Unlock()
 	for _, payload := range buffers {
-		written, err := b.data.WriteTo(ctx, payload, ep.destination)
+		write := b.data.WriteTo
+		if b.noFragment {
+			write = b.data.WriteToUnfragmented
+		}
+		written, err := write(ctx, payload, ep.destination)
 		if err != nil {
 			return fmt.Errorf("send AWG datagram to %s: %w", ep.destination, err)
 		}

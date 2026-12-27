@@ -278,11 +278,11 @@ func (p *windowsExitDataPlane) ActivateLease(ctx context.Context, v tunnellease.
 	r := &windowsExitLease{lease: v, session: s}
 	p.leases[v.ID] = r
 	binding := ResolvedBinding{Binding: awgbinding.Binding{PeerID: s.remote, PublicKey: s.key, KeyEpoch: s.keyEpoch}, Key: s.key}
-	if err := p.active.AddDownstream(ctx, v, binding, s.endpoint); err != nil {
+	if err := p.active.addDownstreamWithLimit(ctx, v, binding, s.endpoint, s.bseOuterMTU); err != nil {
 		return err
 	}
 	r.ready = true
-	return nil
+	return p.refreshHostAccessLocked(ctx)
 }
 
 func (p *windowsExitDataPlane) RenewLease(ctx context.Context, previous, renewed tunnellease.Lease) error {
@@ -317,6 +317,9 @@ func (p *windowsExitDataPlane) RevokeLease(ctx context.Context, v tunnellease.Le
 		return tunnellease.ErrStaleGeneration
 	}
 	r.ready = false
+	if err := p.refreshHostAccessLocked(ctx); err != nil {
+		return err
+	}
 	if p.active != nil {
 		if err := p.active.RevokeLease(ctx, v, reason); err != nil {
 			return err
@@ -332,6 +335,9 @@ func (p *windowsExitDataPlane) RevokeLease(ctx context.Context, v tunnellease.Le
 // retireGeneration stops physical forwarding before releasing ICE and leaves the long-lived adapter intact.
 func (p *windowsExitDataPlane) retireGeneration(ctx context.Context, keep networkstate.Generation) error {
 	p.ready = false
+	if err := p.refreshHostAccessLocked(ctx); err != nil {
+		return err
+	}
 	if err := p.closeUpstream(ctx); err != nil {
 		return err
 	}

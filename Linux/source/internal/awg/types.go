@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"time"
 
@@ -94,8 +95,9 @@ func candidateMatchesEndpoint(candidate iceconnect.CandidateSnapshot, endpoint n
 	return endpoint.Addr().Is6() && !endpoint.Addr().Is4In6() && candidate.Network == icesession.NetworkUDP6
 }
 
-// ObfuscationConfig applies before Device.Up; TransportPadding must remain zero pending the upstream fix.
+// ObfuscationConfig applies before Device.Up; live profile changes require coordinated teardown.
 type ObfuscationConfig struct {
+	HeaderProtection HeaderProtectionKey
 	JunkPacketCount  uint32
 	JunkMin          uint32
 	JunkMax          uint32
@@ -112,14 +114,16 @@ type ObfuscationConfig struct {
 
 // PeerConfig defines one AWG peer without owning its ICE or Irvio transport.
 type PeerConfig struct {
-	RemotePeer peer.ID
-	PublicKey  Key
-	Endpoint   SelectedEndpoint
-	AllowedIPs []netip.Prefix
+	BSEOuterMTU int
+	RemotePeer  peer.ID
+	PublicKey   Key
+	Endpoint    SelectedEndpoint
+	AllowedIPs  []netip.Prefix
 }
 
 // Config creates one generation-scoped AWG device sharing a Irvio mux.
 type Config struct {
+	BSE                   *device.BSEConfig
 	Mux                   *socketmux.Mux
 	NetworkGeneration     networkstate.Generation
 	TUN                   tun.Device
@@ -129,6 +133,7 @@ type Config struct {
 	HandshakeRetrySeconds uint32
 	MaxPeers              int
 	Logger                *device.Logger
+	BSEStatsLogger        *slog.Logger
 }
 
 // PeerStats is a redacted device snapshot. It never contains private keys.

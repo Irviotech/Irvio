@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../app/irvio_app_controller.dart';
 import '../irvio/bootstrap_qr.dart';
+import '../irvio/website_bootstrap.dart';
 import '../l10n/irvio_localizations.dart';
 import '../models/irvio_models.dart';
 import 'panel.dart';
@@ -93,6 +94,14 @@ class _BootstrapOnboardingState extends State<BootstrapOnboarding> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
+          if (widget.controller.bootstrapDiscovery ==
+              BootstrapDiscoveryPhase.manual) ...[
+            Text(
+              context.l10n.text('bootstrapAutoFallback'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+          ],
           Text(
             context.l10n.text('provideIntroduction'),
             style: Theme.of(context).textTheme.bodySmall,

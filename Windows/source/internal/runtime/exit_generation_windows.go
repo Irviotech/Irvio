@@ -28,11 +28,12 @@ import (
 )
 
 type windowsExitPeer struct {
-	lease     tunnellease.Lease
-	binding   ResolvedBinding
-	endpoint  awg.SelectedEndpoint
-	ready     bool
-	installed bool
+	bseOuterMTU int
+	lease       tunnellease.Lease
+	binding     ResolvedBinding
+	endpoint    awg.SelectedEndpoint
+	ready       bool
+	installed   bool
 }
 
 type windowsExitUpstream struct {
@@ -104,6 +105,10 @@ func openWindowsExitGeneration(ctx context.Context, c ExitServerConfig, owner tu
 	if generation.Lifecycle() != transportgen.LifecycleReady {
 		return nil, ErrGenerationStale
 	}
+	resolved, err := limitBSEToGeneration(awg.Config{Obfuscation: c.Obfuscation, BSE: c.BSE}, generation)
+	if err != nil {
+		return nil, err
+	}
 	g := &windowsExitGeneration{config: c, generation: generation, peers: make(map[tunnellease.ID]*windowsExitPeer)}
 	borrowed, err := owner.Borrow()
 	if err != nil {
@@ -119,6 +124,9 @@ func openWindowsExitGeneration(ctx context.Context, c ExitServerConfig, owner tu
 	g.resources, err = exitnat.NewBridgedResources(exitnat.BridgedConfig{
 		TUN: g.borrowed, Control: netip.AddrPortFrom(c.TUNAddresses[0].Addr(), c.SessionControlPort),
 		Limit: awg.DefaultMaxPeers, Backend: backend, Install: g.install, Remove: g.remove, Traffic: traffic,
+		HostAccess: func(v tunnellease.Lease) bool {
+			return c.PrivateAccess != nil && c.PrivateAccess.HostAccess(v.ClientPeer)
+		},
 	})
 	if err != nil {
 		if g.resources != nil {
@@ -128,7 +136,7 @@ func openWindowsExitGeneration(ctx context.Context, c ExitServerConfig, owner tu
 	}
 	g.transport, err = awg.NewTransport(awg.Config{
 		Mux: generation.Mux(), NetworkGeneration: generation.ID(), TUN: g.resources.Bridge(),
-		PrivateKey: c.PrivateKey, Obfuscation: c.Obfuscation, MaxPeers: awg.DefaultMaxPeers,
+		PrivateKey: c.PrivateKey, Obfuscation: resolved.Obfuscation, BSE: resolved.BSE, MaxPeers: awg.DefaultMaxPeers,
 	})
 	if err != nil {
 		return fail(err)
@@ -169,18 +177,22 @@ func (g *windowsExitGeneration) authorize(ctx context.Context, v tunnellease.Lea
 }
 
 func (g *windowsExitGeneration) AddDownstream(ctx context.Context, v tunnellease.Lease, binding ResolvedBinding, endpoint awg.SelectedEndpoint) error {
+	return g.addDownstreamWithLimit(ctx, v, binding, endpoint, 0)
+}
+
+func (g *windowsExitGeneration) addDownstreamWithLimit(ctx context.Context, v tunnellease.Lease, binding ResolvedBinding, endpoint awg.SelectedEndpoint, ceiling int) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.authorize(ctx, v, binding, endpoint, false); err != nil {
 		return err
 	}
 	if previous := g.peers[v.ID]; previous != nil {
-		if previous.ready && previous.lease == v && previous.binding.Key == binding.Key && previous.endpoint == endpoint {
+		if previous.ready && previous.lease == v && previous.binding.Key == binding.Key && previous.endpoint == endpoint && previous.bseOuterMTU == ceiling {
 			return nil
 		}
 		return tunnellease.ErrStaleGeneration
 	}
-	g.peers[v.ID] = &windowsExitPeer{lease: v, binding: binding, endpoint: endpoint}
+	g.peers[v.ID] = &windowsExitPeer{bseOuterMTU: ceiling, lease: v, binding: binding, endpoint: endpoint}
 	err := g.resources.ActivateLease(ctx, v)
 	if err == nil && g.generation.Lifecycle() != transportgen.LifecycleReady {
 		err = ErrGenerationStale
@@ -204,7 +216,7 @@ func (g *windowsExitGeneration) install(_ context.Context, v tunnellease.Lease) 
 	if err := g.config.Bindings.AuthorizePromotion(p.binding); err != nil {
 		return err
 	}
-	if err := g.transport.AddPeer(awg.PeerConfig{RemotePeer: v.ClientPeer, PublicKey: p.binding.Key, Endpoint: p.endpoint, AllowedIPs: []netip.Prefix{v.IPv4}}); err != nil {
+	if err := g.transport.AddPeer(awg.PeerConfig{BSEOuterMTU: p.bseOuterMTU, RemotePeer: v.ClientPeer, PublicKey: p.binding.Key, Endpoint: p.endpoint, AllowedIPs: []netip.Prefix{v.IPv4}}); err != nil {
 		return err
 	}
 	p.installed = true
@@ -262,8 +274,15 @@ func (g *windowsExitGeneration) RevokeLease(ctx context.Context, v tunnellease.L
 }
 
 func (g *windowsExitGeneration) AddUpstream(ctx context.Context, v tunnellease.Lease, binding ResolvedBinding, endpoint awg.SelectedEndpoint, control ...netip.AddrPort) error {
+	return g.addUpstreamProfile(ctx, v, binding, endpoint, sessionBSEProfile{}, control...)
+}
+
+func (g *windowsExitGeneration) addUpstreamProfile(ctx context.Context, v tunnellease.Lease, binding ResolvedBinding, endpoint awg.SelectedEndpoint, profile sessionBSEProfile, control ...netip.AddrPort) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if _, err := profile.resolve(awg.Config{Obfuscation: g.config.Obfuscation, BSE: g.config.BSE}); err != nil {
+		return err
+	}
 	if err := g.authorize(ctx, v, binding, endpoint, true); err != nil {
 		return err
 	}
@@ -275,7 +294,7 @@ func (g *windowsExitGeneration) AddUpstream(ctx context.Context, v tunnellease.L
 		return err
 	}
 	g.upstream = &windowsExitUpstream{windowsExitPeer: windowsExitPeer{lease: v, binding: binding, endpoint: endpoint}, attachment: p}
-	err = g.transport.AddPeer(awg.PeerConfig{RemotePeer: v.ExitPeer, PublicKey: binding.Key, Endpoint: endpoint, AllowedIPs: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}})
+	err = installSessionPeer(g.transport, awg.PeerConfig{RemotePeer: v.ExitPeer, PublicKey: binding.Key, Endpoint: endpoint, AllowedIPs: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}}, profile, awg.Config{Obfuscation: g.config.Obfuscation, BSE: g.config.BSE})
 	if err == nil {
 		g.upstream.installed = true
 		err = ctx.Err()

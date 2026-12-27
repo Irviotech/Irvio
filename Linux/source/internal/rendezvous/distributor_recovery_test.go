@@ -119,8 +119,13 @@ func TestDistributorRecoveryDeadCacheBlocksHealthyReplacement(t *testing.T) {
 		}
 	}
 	final, _ := aggregator.Get(ctx, true)
-	if final.Status != AvailableCountriesReady {
+	if final.Status != AvailableCountriesPartial || len(final.Codes) != 1 || final.Codes[0] != "NL" || aggregator.observations[live].received.IsZero() {
 		t.Fatalf("replacement unavailable after two normal polling intervals: status=%d lookups=%d", final.Status, calls)
+	}
+	now = now.Add(DefaultCountryObservationTTL)
+	final, _ = aggregator.Get(ctx, true)
+	if final.Status != AvailableCountriesReady {
+		t.Fatalf("expired old observation still affected status: %+v", final)
 	}
 }
 

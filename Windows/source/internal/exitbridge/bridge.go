@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"github.com/Irviodotnet/Irvio/internal/hostaccess"
 	"io"
 	"net/netip"
 	"os"
@@ -31,11 +32,12 @@ var (
 type Forward func(context.Context, *Peer, []byte) error
 
 type Config struct {
-	TUN     tun.Device
-	Control netip.AddrPort
-	Forward Forward
-	Limit   int
-	Traffic *Traffic
+	HostAccess func(netip.Addr) bool
+	TUN        tun.Device
+	Control    netip.AddrPort
+	Forward    Forward
+	Limit      int
+	Traffic    *Traffic
 }
 
 // Peer is a local lifetime token, not a protocol state or a replacement for Core admission.
@@ -55,6 +57,7 @@ type queued struct {
 }
 
 type Bridge struct {
+	hostMu    sync.RWMutex
 	c         Config
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -273,7 +276,7 @@ func (b *Bridge) pump() {
 			if destination := b.peers[m.dst]; destination == nil || destination.upstream {
 				p = b.own
 			}
-		} else if m.src == b.c.Control.Addr() && m.tcp && m.sport == b.c.Control.Port() {
+		} else if m.src == b.c.Control.Addr() && m.tcp && (m.sport == b.c.Control.Port() || hostaccess.AllowsTCP(m.sport) && b.hostAllowed(m.dst)) {
 			p = b.peers[m.dst]
 			if p != nil && p.upstream {
 				p = nil
@@ -304,6 +307,10 @@ func (b *Bridge) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 		case q := <-b.queue:
 			b.mu.Lock()
 			valid := q.peer.active && !b.closed && b.ctx.Err() == nil
+			m, _ := frame(q.packet)
+			if m.src == b.c.Control.Addr() && m.tcp && hostaccess.AllowsTCP(m.sport) && !b.hostAllowed(q.peer.address) {
+				valid = false
+			}
 			if valid && len(q.packet) <= len(bufs[0])-offset {
 				b.inFlight = q.peer
 			}
@@ -323,6 +330,9 @@ func (b *Bridge) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 					b.c.Traffic.myUpload.Add(uint64(len(q.packet)))
 				}
 			}
+			if b.c.Traffic != nil && !q.peer.upstream && m.src != b.c.Control.Addr() {
+				b.c.Traffic.sharedUpload.Add(uint64(len(q.packet)))
+			}
 			return 1, nil
 		}
 	}
@@ -330,6 +340,8 @@ func (b *Bridge) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 
 // Write receives only AWG-authenticated plaintext after cryptokey source validation, never untrusted raw input.
 func (b *Bridge) Write(bufs [][]byte, offset int) (int, error) {
+	b.hostMu.RLock()
+	defer b.hostMu.RUnlock()
 	if b.ctx.Err() != nil {
 		return 0, os.ErrClosed
 	}
@@ -346,7 +358,7 @@ func (b *Bridge) Write(bufs [][]byte, offset int) (int, error) {
 		b.mu.Lock()
 		p := b.peers[m.src]
 		forward := p != nil && !p.upstream
-		toHost := forward && m.dst == b.c.Control.Addr() && m.tcp && m.dport == b.c.Control.Port()
+		toHost := forward && m.dst == b.c.Control.Addr() && m.tcp && (m.dport == b.c.Control.Port() || hostaccess.AllowsTCP(m.dport) && b.hostAllowed(m.src))
 		if !forward {
 			p = b.own
 			toHost = p != nil && m.dst == p.address

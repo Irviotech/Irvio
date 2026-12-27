@@ -51,6 +51,10 @@ type encryptedNode struct {
 }
 
 func newEncryptedNode(t *testing.T, device tun.Device) *encryptedNode {
+	return newEncryptedNodeConfig(t, device, awg.Config{})
+}
+
+func newEncryptedNodeConfig(t *testing.T, device tun.Device, config awg.Config) *encryptedNode {
 	t.Helper()
 	c := socketmux.DefaultConfig()
 	c.IPv4Bind = netip.MustParseAddr("127.0.0.1")
@@ -85,7 +89,8 @@ func newEncryptedNode(t *testing.T, device tun.Device) *encryptedNode {
 	if !ok {
 		t.Fatal("missing bound endpoint")
 	}
-	transport, err := awg.NewTransport(awg.Config{Mux: m, NetworkGeneration: 1, TUN: device, PrivateKey: private, MaxPeers: 8})
+	config.Mux, config.NetworkGeneration, config.TUN, config.PrivateKey, config.MaxPeers = m, 1, device, private, 8
+	transport, err := awg.NewTransport(config)
 	if err != nil {
 		t.Fatal(err)
 	}

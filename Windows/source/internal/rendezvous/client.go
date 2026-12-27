@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
+	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	libprotocol "github.com/libp2p/go-libp2p/core/protocol"
-	irviov1 "github.com/Irviodotnet/Irvio/proto/irvio/v1"
 )
 
 type Client struct {
@@ -120,6 +120,10 @@ func (c *Client) GetCandidates(ctx context.Context, server peer.ID, country stri
 	candidates := make([]Candidate, 0, len(wire.Candidates_.Candidates))
 	for _, message := range wire.Candidates_.Candidates {
 		candidate, err := CandidateFromProto(message, c.now())
+		if err == errCandidateExpired {
+			wire.Candidates_.Partial = true
+			continue
+		}
 		if err != nil {
 			return nil, false, err
 		}
@@ -169,6 +173,10 @@ func (c *Client) SampleLocal(ctx context.Context, server peer.ID, country string
 	candidates := make([]Candidate, 0, len(wire.SampleResult.Candidates))
 	for _, message := range wire.SampleResult.Candidates {
 		candidate, err := CandidateFromProto(message, c.now())
+		if err == errCandidateExpired {
+			wire.SampleResult.Partial = true
+			continue
+		}
 		if err != nil {
 			return nil, false, err
 		}
@@ -210,6 +218,8 @@ func (c *Client) exchange(ctx context.Context, server peer.ID, request *irviov1.
 		return nil, err
 	}
 	defer stream.Close()
+	stopReset := context.AfterFunc(ctx, func() { _ = stream.Reset() })
+	defer stopReset()
 	_ = stream.SetDeadline(deadline)
 	if stream.Conn().RemotePeer() != server {
 		_ = stream.Reset()

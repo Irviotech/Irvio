@@ -9,6 +9,7 @@
 package productintent
 
 import (
+	"encoding/hex"
 	"errors"
 
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -23,10 +24,19 @@ type State struct {
 	TeardownPending bool   `json:"teardown_pending,omitempty"`
 	PrivateTarget   string `json:"private_target,omitempty"`
 	PrivateHosting  bool   `json:"private_hosting,omitempty"`
+	SplitSession    string `json:"split_session,omitempty"`
 }
 
 func (state State) valid() bool {
-	if state.Version != 1 && state.Version != 2 {
+	if state.Version != 1 && state.Version != 2 && state.Version != 3 {
+		return false
+	}
+	if state.Version == 3 {
+		id, err := hex.DecodeString(state.SplitSession)
+		if err != nil || len(id) != 16 || hex.EncodeToString(id) != state.SplitSession || !state.ConnectIntent || state.TeardownPending {
+			return false
+		}
+	} else if state.SplitSession != "" {
 		return false
 	}
 	if state.Version == 1 && (state.PrivateTarget != "" || state.PrivateHosting) {
@@ -52,7 +62,15 @@ func (state State) valid() bool {
 
 // WantPrivate persists only identity and intent; authorization stays in the trust store.
 func (s Store) WantPrivate(target peer.ID, hosting bool) error {
+	return s.WantPrivateWithPolicy(target, hosting, "")
+}
+
+// WantPrivateWithPolicy binds recovery to an already persisted immutable traffic policy.
+func (s Store) WantPrivateWithPolicy(target peer.ID, hosting bool, session string) error {
 	state := State{Version: 2, ConnectIntent: target != "", PrivateHosting: hosting}
+	if session != "" {
+		state.Version, state.SplitSession = 3, session
+	}
 	if target != "" {
 		if _, err := peer.IDFromBytes([]byte(target)); err != nil {
 			return errors.New("invalid IRVIO private target")
@@ -66,10 +84,18 @@ func (s Store) WantPrivate(target peer.ID, hosting bool) error {
 }
 
 func (s Store) Want(country string) error {
+	return s.WantWithPolicy(country, "")
+}
+
+func (s Store) WantWithPolicy(country, session string) error {
 	if !validCountry(country) {
 		return errors.New("invalid IRVIO country intent")
 	}
-	return s.write(State{Version: 1, ConnectIntent: true, Country: country})
+	state := State{Version: 1, ConnectIntent: true, Country: country}
+	if session != "" {
+		state.Version, state.SplitSession = 3, session
+	}
+	return s.write(state)
 }
 
 func (s Store) BeginTeardown() error {

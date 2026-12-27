@@ -50,6 +50,14 @@ func (e *Endpoint) WriteTo(ctx context.Context, payload []byte, destination neti
 	return e.mux.writeTo(ctx, payload, destination)
 }
 
+// WriteToUnfragmented requests kernel rejection instead of IP fragmentation for this send.
+func (e *Endpoint) WriteToUnfragmented(ctx context.Context, payload []byte, destination netip.AddrPort) (int, error) {
+	if ctx == nil {
+		return 0, fmt.Errorf("write datagram: nil context")
+	}
+	return e.mux.writeToPolicy(ctx, payload, destination, true)
+}
+
 // Port returns the shared physical UDP port owned by the parent mux.
 func (e *Endpoint) Port() uint16 { return e.mux.Port() }
 

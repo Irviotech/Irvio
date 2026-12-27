@@ -1,9 +1,3 @@
-// IRVIO Project
-// Copyright (C) 2026 IRVIO Project contributors
-// SPDX-License-Identifier: AGPL-3.0-only
-// https://irvio.net
-// irvio@proton.me
-
 // This is a generated file - do not edit.
 //
 // Generated from irvio/local/v1/control.proto.
@@ -59,6 +53,14 @@ class Method extends $pb.ProtobufEnum {
       Method._(17, _omitEnumNames ? '' : 'METHOD_GET_PRIVATE_STATE');
   static const Method METHOD_PRIVATE_COMMAND =
       Method._(18, _omitEnumNames ? '' : 'METHOD_PRIVATE_COMMAND');
+  static const Method METHOD_GET_SPLIT_TUNNEL =
+      Method._(19, _omitEnumNames ? '' : 'METHOD_GET_SPLIT_TUNNEL');
+  static const Method METHOD_SET_SPLIT_TUNNEL =
+      Method._(20, _omitEnumNames ? '' : 'METHOD_SET_SPLIT_TUNNEL');
+  static const Method METHOD_GET_GEOIP_UPDATE =
+      Method._(21, _omitEnumNames ? '' : 'METHOD_GET_GEOIP_UPDATE');
+  static const Method METHOD_UPDATE_GEOIP =
+      Method._(22, _omitEnumNames ? '' : 'METHOD_UPDATE_GEOIP');
 
   static const $core.List<Method> values = <Method>[
     METHOD_UNSPECIFIED,
@@ -80,10 +82,14 @@ class Method extends $pb.ProtobufEnum {
     METHOD_GET_TRAFFIC_STATS,
     METHOD_GET_PRIVATE_STATE,
     METHOD_PRIVATE_COMMAND,
+    METHOD_GET_SPLIT_TUNNEL,
+    METHOD_SET_SPLIT_TUNNEL,
+    METHOD_GET_GEOIP_UPDATE,
+    METHOD_UPDATE_GEOIP,
   ];
 
   static final $core.List<Method?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 18);
+      $pb.ProtobufEnum.$_initByValueList(values, 22);
   static Method? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -290,6 +296,8 @@ class PrivateAction extends $pb.ProtobufEnum {
   static const PrivateAction PRIVATE_ACTION_SET_PERSISTENT_HOSTING =
       PrivateAction._(
           10, _omitEnumNames ? '' : 'PRIVATE_ACTION_SET_PERSISTENT_HOSTING');
+  static const PrivateAction PRIVATE_ACTION_SET_HOST_ACCESS = PrivateAction._(
+      11, _omitEnumNames ? '' : 'PRIVATE_ACTION_SET_HOST_ACCESS');
 
   static const $core.List<PrivateAction> values = <PrivateAction>[
     PRIVATE_ACTION_UNSPECIFIED,
@@ -303,10 +311,11 @@ class PrivateAction extends $pb.ProtobufEnum {
     PRIVATE_ACTION_CANCEL_ENROLLMENT,
     PRIVATE_ACTION_CONNECT,
     PRIVATE_ACTION_SET_PERSISTENT_HOSTING,
+    PRIVATE_ACTION_SET_HOST_ACCESS,
   ];
 
   static final $core.List<PrivateAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
   static PrivateAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

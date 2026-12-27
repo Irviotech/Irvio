@@ -138,7 +138,7 @@ func evaluateBatch(ctx context.Context, batch CandidateBatch, probe CandidatePro
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	if batch.GeneratedAt.After(now.Add(5 * time.Minute)) {
+	if len(batch.RejectedPeerIDs) > MaxCandidateBatch || batch.GeneratedAt.After(now.Add(5*time.Minute)) {
 		return Selection{}, ErrInvalidProvider
 	}
 	seen := make(map[peer.ID]struct{}, len(batch.Candidates))

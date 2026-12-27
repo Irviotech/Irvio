@@ -43,8 +43,11 @@ func resolveProductDaemonWithHost(options productOptions, addresses []string, co
 		ExitWANName: path.IfName, ExitTUNAddresses: []netip.Prefix{tunAddress}, ExitIPv4Pool: exitPool,
 		ExitManagement: bypass, LeaseTTL: tunnellease.DefaultTTL, LeaseSweep: time.Second,
 	}
+	if err := applyProductBSE(production, options.experimentalBSE); err != nil {
+		return irvioruntime.DaemonConfig{}, err
+	}
 	server := options.role == productruntime.Server
-	proofTTL, reverifyLead, retryDelay := 5*time.Minute, time.Minute, time.Minute
+	proofTTL, reverifyLead, retryDelay := 5*time.Minute, 2*time.Minute, 30*time.Second
 	if options.publicProofTTL != 0 {
 		proofTTL = options.publicProofTTL
 	}

@@ -55,7 +55,7 @@ class _LogsScreenState extends State<LogsScreen> {
     }
     final records = _visible.toList(growable: false);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 20),
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -63,7 +63,7 @@ class _LogsScreenState extends State<LogsScreen> {
             context.l10n.text('logs'),
             style: Theme.of(context).textTheme.headlineSmall,
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -100,7 +100,12 @@ class _LogsScreenState extends State<LogsScreen> {
             Text(
               widget.controller.logsError!,
               key: const Key('logs-gap'),
-              style: TextStyle(color: irvioAmber, fontSize: 11),
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? irvioAmber
+                    : const Color(0xFF855000),
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 7),
           ],
@@ -187,12 +192,12 @@ class _LogRow extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(10, 7, 10, 2),
     child: SelectableText.rich(
       TextSpan(
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5),
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
         children: [
           TextSpan(text: '${_clock(record.timestamp)}  '),
           TextSpan(
             text: _severityLabel(record.severity).padRight(5),
-            style: TextStyle(color: _severityColor(record.severity)),
+            style: TextStyle(color: _severityColor(context, record.severity)),
           ),
           TextSpan(text: '  ${record.message}${_fieldSuffix(record.fields)}'),
         ],
@@ -215,11 +220,15 @@ String _severityLabel(IrvioLogSeverity severity) => switch (severity) {
   IrvioLogSeverity.error => 'ERROR',
 };
 
-Color _severityColor(IrvioLogSeverity severity) => switch (severity) {
-  IrvioLogSeverity.info => irvioBlue,
-  IrvioLogSeverity.warning => irvioAmber,
-  IrvioLogSeverity.error => irvioRed,
-};
+Color _severityColor(BuildContext context, IrvioLogSeverity severity) =>
+    switch (severity) {
+      IrvioLogSeverity.info => irvioBlue,
+      IrvioLogSeverity.warning =>
+        Theme.of(context).brightness == Brightness.dark
+            ? irvioAmber
+            : const Color(0xFF855000),
+      IrvioLogSeverity.error => irvioRed,
+    };
 
 String _clock(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:'

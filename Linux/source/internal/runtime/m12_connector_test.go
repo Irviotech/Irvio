@@ -46,6 +46,19 @@ func TestM12RouteFailureIsNotPeerUnavailable(t *testing.T) {
 	}
 }
 
+func TestM12LocalCacheStalenessIsNotRemoteRouteFailure(t *testing.T) {
+	err := fmt.Errorf("local snapshot replaced: %w", rendezvous.ErrStale)
+	if m12LocalCandidateOutcome(err) != exitselector.OutcomeCandidateStale {
+		t.Fatal("obsolete local candidate penalizes remote route")
+	}
+	if m12ConnectOutcome(err) != exitselector.OutcomeRouteFailed {
+		t.Fatal("remote stale response bypasses route suppression")
+	}
+	if m12LocalCandidateOutcome(rendezvous.ErrUnauthorized) != m12ConnectOutcome(rendezvous.ErrUnauthorized) {
+		t.Fatal("authorization failure changed classification")
+	}
+}
+
 func TestM12ControlAddressUsesOnlyLeaseSupportedFamily(t *testing.T) {
 	values := [][]byte{
 		netip.MustParseAddr("fd77::1").AsSlice(),

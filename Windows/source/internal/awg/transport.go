@@ -25,6 +25,8 @@ import (
 )
 
 type peerState struct {
+	bseOuterMTU       int
+	upstreamHP        HeaderProtectionKey
 	remotePeer        peer.ID
 	endpoint          SelectedEndpoint
 	allowedIPs        []netip.Prefix
@@ -50,6 +52,10 @@ type Transport struct {
 
 // NewTransport configures AWG and peers before activation, without injecting user packets.
 func NewTransport(config Config) (_ *Transport, resultErr error) {
+	if config.BSE != nil {
+		snapshot := *config.BSE
+		config.BSE = &snapshot
+	}
 	if err := config.validate(); err != nil {
 		return nil, fmt.Errorf("create AWG transport: %w", err)
 	}
@@ -67,7 +73,19 @@ func NewTransport(config Config) (_ *Transport, resultErr error) {
 	if err != nil {
 		return nil, err
 	}
-	awgDevice := device.NewDevice(config.TUN, bind, config.Logger)
+	var awgDevice *device.Device
+	bind.noFragment = config.BSE != nil
+	if config.BSE != nil {
+		initial := config
+		initial.Peers = nil
+		awgDevice, err = device.NewDeviceConfigured(config.TUN, bind, config.Logger, buildInitialUAPI(initial), config.BSE)
+		if err != nil {
+			_ = bind.Shutdown()
+			return nil, fmt.Errorf("configure BSE AWG device: %w", err)
+		}
+	} else {
+		awgDevice = device.NewDevice(config.TUN, bind, config.Logger)
+	}
 	transport := &Transport{
 		config: config, bind: bind, device: awgDevice,
 		peers: make(map[Key]peerState, len(config.Peers)),
@@ -78,12 +96,20 @@ func NewTransport(config Config) (_ *Transport, resultErr error) {
 			_ = bind.Shutdown()
 		}
 	}()
-	if err := awgDevice.IpcSet(buildInitialUAPI(config)); err != nil {
-		return nil, fmt.Errorf("configure AWG device: %w", err)
+	if config.BSE == nil {
+		if err := awgDevice.IpcSet(buildInitialUAPI(config)); err != nil {
+			return nil, fmt.Errorf("configure AWG device: %w", err)
+		}
 	}
 	for _, peerConfig := range config.Peers {
+		if config.BSE != nil {
+			if err := transport.installPeer(peerConfig, HeaderProtectionKey{}); err != nil {
+				return nil, fmt.Errorf("install initial BSE peer: %w", err)
+			}
+		}
 		transport.peers[peerConfig.PublicKey] = peerState{
-			remotePeer: peerConfig.RemotePeer, endpoint: peerConfig.Endpoint,
+			bseOuterMTU: peerConfig.BSEOuterMTU,
+			remotePeer:  peerConfig.RemotePeer, endpoint: peerConfig.Endpoint,
 			allowedIPs:        append([]netip.Prefix(nil), peerConfig.AllowedIPs...),
 			publicFingerprint: peerConfig.PublicKey.Fingerprint(),
 		}
@@ -250,6 +276,9 @@ func (t *Transport) UpdatePeerEndpoint(publicKey Key, endpoint SelectedEndpoint)
 	if err := validateSelectedEndpoint(endpoint, state.remotePeer.String(), t.config.NetworkGeneration); err != nil {
 		return err
 	}
+	if err := t.config.validateBSEEndpoint(endpoint); err != nil {
+		return err
+	}
 	if endpoint.SessionGeneration < state.endpoint.SessionGeneration {
 		return ErrStaleSession
 	}
@@ -270,10 +299,28 @@ func (t *Transport) UpdatePeerEndpoint(publicKey Key, endpoint SelectedEndpoint)
 
 // AddPeer installs a fenced peer without creating another bind or socket.
 func (t *Transport) AddPeer(config PeerConfig) error {
+	return t.addPeer(config, HeaderProtectionKey{})
+}
+
+// AddUpstreamPeer installs authenticated Exit HP without changing local Exit protection.
+func (t *Transport) AddUpstreamPeer(config PeerConfig, hp HeaderProtectionKey) error {
+	if hp.isZero() {
+		return ErrInvalidConfig
+	}
+	return t.addPeer(config, hp)
+}
+
+func (t *Transport) addPeer(config PeerConfig, hp HeaderProtectionKey) error {
 	if t == nil {
 		return ErrClosed
 	}
+	if config.BSEOuterMTU != 0 && t.config.BSE == nil {
+		return ErrInvalidConfig
+	}
 	if err := validatePeerConfig(config, t.config.NetworkGeneration); err != nil {
+		return err
+	}
+	if err := t.config.validateBSEEndpoint(config.Endpoint); err != nil {
 		return err
 	}
 	config.AllowedIPs = append([]netip.Prefix(nil), config.AllowedIPs...)
@@ -289,17 +336,47 @@ func (t *Transport) AddPeer(config PeerConfig) error {
 		return ErrPeerExists
 	}
 	for _, state := range t.peers {
+		if !hp.isZero() && !state.upstreamHP.isZero() {
+			return ErrPeerExists
+		}
 		if state.remotePeer == config.RemotePeer {
 			return ErrPeerExists
 		}
 	}
-	if err := t.device.IpcSet(buildPeerUAPI(config)); err != nil {
+	if err := t.installPeer(config, hp); err != nil {
 		return fmt.Errorf("add AWG peer: %w", err)
 	}
 	t.peers[config.PublicKey] = peerState{
-		remotePeer: config.RemotePeer, endpoint: config.Endpoint,
+		bseOuterMTU: config.BSEOuterMTU,
+		upstreamHP:  hp,
+		remotePeer:  config.RemotePeer, endpoint: config.Endpoint,
 		allowedIPs:        append([]netip.Prefix(nil), config.AllowedIPs...),
 		publicFingerprint: config.PublicKey.Fingerprint(),
+	}
+	return nil
+}
+
+// installPeer runs under t.mu and removes failed upstream installations before returning.
+func (t *Transport) installPeer(config PeerConfig, hp HeaderProtectionKey) error {
+	if hp.isZero() && config.BSEOuterMTU == 0 {
+		return t.device.IpcSet(buildPeerUAPI(config))
+	}
+	if t.config.BSE == nil {
+		return ErrInvalidConfig
+	}
+	key := device.NoisePublicKey(config.PublicKey)
+	var err error
+	if config.BSEOuterMTU != 0 {
+		_, err = t.device.NewPeerWithBSELimit(key, device.HeaderCipherKey(hp), config.BSEOuterMTU)
+	} else {
+		_, err = t.device.NewPeerWithUpstreamHP(key, device.HeaderCipherKey(hp))
+	}
+	if err != nil {
+		return err
+	}
+	if err := t.device.IpcSet(buildPeerUAPI(config)); err != nil {
+		t.device.RemovePeer(key)
+		return err
 	}
 	return nil
 }
@@ -329,6 +406,17 @@ func (t *Transport) ReplacePeerKey(oldKey, newKey Key, remote peer.ID) error {
 	}
 	if _, exists := t.peers[newKey]; exists {
 		return ErrPeerExists
+	}
+	if !state.upstreamHP.isZero() || state.bseOuterMTU != 0 {
+		if err := t.installPeer(PeerConfig{BSEOuterMTU: state.bseOuterMTU, RemotePeer: remote, PublicKey: newKey, Endpoint: state.endpoint, AllowedIPs: append([]netip.Prefix(nil), state.allowedIPs...)}, state.upstreamHP); err != nil {
+			return fmt.Errorf("replace upstream AWG peer key: %w", err)
+		}
+		t.device.RemovePeer(device.NoisePublicKey(oldKey))
+		delete(t.peers, oldKey)
+		state.publicFingerprint = newKey.Fingerprint()
+		state.handshakeAfter = time.Time{}
+		t.peers[newKey] = state
+		return nil
 	}
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "public_key=%s\nremove=true\n", hex.EncodeToString(oldKey[:]))
@@ -382,13 +470,16 @@ func (t *Transport) StagePeerKeyRotation(oldKey, newKey Key, remote peer.ID) err
 			return ErrPeerExists
 		}
 	}
-	if err := t.device.IpcSet(buildPeerUAPI(PeerConfig{
-		RemotePeer: remote, PublicKey: newKey, Endpoint: oldState.endpoint,
-	})); err != nil {
+	if err := t.installPeer(PeerConfig{
+		BSEOuterMTU: oldState.bseOuterMTU,
+		RemotePeer:  remote, PublicKey: newKey, Endpoint: oldState.endpoint,
+	}, oldState.upstreamHP); err != nil {
 		return fmt.Errorf("stage AWG peer key rotation: %w", err)
 	}
 	t.peers[newKey] = peerState{
-		remotePeer: remote, endpoint: oldState.endpoint,
+		bseOuterMTU: oldState.bseOuterMTU,
+		upstreamHP:  oldState.upstreamHP,
+		remotePeer:  remote, endpoint: oldState.endpoint,
 		allowedIPs:        append([]netip.Prefix(nil), oldState.allowedIPs...),
 		publicFingerprint: newKey.Fingerprint(), stagedReplacement: true,
 	}
@@ -536,6 +627,7 @@ func (t *Transport) Close() error {
 		t.mu.Unlock()
 		t.device.Close()
 		t.closeErr = t.bind.Shutdown()
+		t.logBSEFinalStats()
 	})
 	return t.closeErr
 }
@@ -547,6 +639,9 @@ func buildInitialUAPI(config Config) string {
 	writeLine("listen_port", config.Mux.Port())
 	writeLine("replace_peers", "true")
 	obfuscation := config.Obfuscation
+	if !obfuscation.HeaderProtection.isZero() {
+		writeLine("header_protection_key", hex.EncodeToString(obfuscation.HeaderProtection[:]))
+	}
 	writeLine("jc", obfuscation.JunkPacketCount)
 	writeLine("jmin", obfuscation.JunkMin)
 	writeLine("jmax", obfuscation.JunkMax)

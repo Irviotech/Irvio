@@ -388,6 +388,148 @@ func TestHeartbeatRenewsReceiptBeforeExpiry(t *testing.T) {
 	}
 }
 
+func registerAuditCandidate(t *testing.T, registry *Registry, id peer.ID, signed []byte, token byte) {
+	t.Helper()
+	if _, err := registry.Register(context.Background(), id, RegistrationID{token}, ChannelToken{token}, signed, netip.MustParseAddr("198.51.100.41")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIndependentOwnerExpiryAndInvalidSignature(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	reg1, _ := testRegistry(t, &now, fixedCountryResolver{country: "DE"})
+	reg2, owner2 := testRegistry(t, &now, fixedCountryResolver{country: "DE"})
+	reg1.config.ReceiptTTL, reg2.config.ReceiptTTL = 30*time.Second, 30*time.Second
+	key, id := testIdentity(t)
+	signed := testSignedExit(t, key, id, now, 1, 1, true)
+	registerAuditCandidate(t, reg1, id, signed, 1)
+	first, _ := reg1.Sample("DE", 1, nil)
+	now = now.Add(2 * time.Second)
+	registerAuditCandidate(t, reg2, id, signed, 2)
+	second, _ := reg2.Sample("DE", 1, nil)
+	merged, err := MergeCandidates(first[0], second[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := merged[0]
+	wire, err := CandidateToProto(candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := first[0].Receipts[0].Receipt.ExpiresAt
+	round := &providerRound{country: "DE", hops: map[peer.ID][]brokerHop{id: appendBrokerHops(nil, owner2, candidate)}}
+	_, _, expiry, ok := selectableRoutes(round, candidate, now)
+	if !ok || expiry != second[0].Receipts[0].Receipt.ExpiresAt {
+		t.Fatalf("wrong lifetime: %v %v", expiry, ok)
+	}
+	fresh, err := CandidateFromProto(wire, after)
+	if err != nil || len(fresh.Routes) != 1 || fresh.Routes[0].ServerPeer != owner2 {
+		t.Fatalf("remaining owner: %v / %v", fresh.Routes, err)
+	}
+	if _, err := CandidateFromProto(wire, expiry); err != errCandidateExpired {
+		t.Fatalf("both expired: %v", err)
+	}
+	wire.OwnerReceipts[0][len(wire.OwnerReceipts[0])-1] ^= 1
+	if _, err := CandidateFromProto(wire, after); err == nil || err == errCandidateExpired {
+		t.Fatalf("bad signature accepted/hidden: %v", err)
+	}
+}
+
+func TestExpiredEntryDoesNotDiscardValidWireBatch(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	reg, _ := testRegistry(t, &now, fixedCountryResolver{country: "DE"})
+	key, old := testIdentity(t)
+	registerAuditCandidate(t, reg, old, testSignedExit(t, key, old, now, 1, 1, true), 1)
+	now = now.Add(2 * time.Second)
+	key, live := testIdentity(t)
+	registerAuditCandidate(t, reg, live, testSignedExit(t, key, live, now, 1, 1, true), 2)
+	server, _ := newRendezvousHost(t)
+	service, err := NewService(ServiceOptions{Host: server, Registry: reg, AuthorizeSample: func(context.Context, peer.ID) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	clientHost, _ := newRendezvousHost(t)
+	connectRendezvousHosts(t, clientHost, server)
+	client, _ := NewClient(clientHost, 2*time.Second)
+	both, _ := reg.Sample("DE", 2, nil)
+	if len(both) != 2 {
+		t.Fatal("fixture not both fresh")
+	}
+	var earliest time.Time
+	for _, c := range both {
+		if c.Descriptor.Subject == old {
+			earliest = c.Receipts[0].Receipt.ExpiresAt
+		}
+	}
+	client.now = func() time.Time { return earliest }
+	for _, get := range []func(context.Context, peer.ID, string, int, []peer.ID) ([]Candidate, bool, error){client.GetCandidates, client.SampleLocal} {
+		got, partial, err := get(context.Background(), server.ID(), "DE", 2, nil)
+		if err != nil || !partial || len(got) != 1 || got[0].Descriptor.Subject != live {
+			t.Fatalf("got %d,partial=%v err=%v", len(got), partial, err)
+		}
+	}
+}
+
+func TestThreeDistributorsDoNotWaitForSilentSibling(t *testing.T) {
+	now := time.Now().UTC()
+	populated, _ := testRegistry(t, &now, fixedCountryResolver{country: "DE"})
+	key, id := testIdentity(t)
+	registerAuditCandidate(t, populated, id, testSignedExit(t, key, id, now, 1, 1, true), 1)
+	owner, _ := newRendezvousHost(t)
+	ingress, _ := newRendezvousHost(t)
+	silent, _ := newRendezvousHost(t)
+	clientHost, _ := newRendezvousHost(t)
+	done := make(chan struct{})
+	defer close(done)
+	var slowCalls atomic.Int32
+	silent.SetStreamHandler(libprotocol.ID(ProtocolID), func(s network.Stream) {
+		defer s.Close()
+		if _, err := ReadFrame(s); err != nil {
+			return
+		}
+		slowCalls.Add(1)
+		<-done
+	})
+	ownerService, err := NewService(ServiceOptions{Host: owner, Registry: populated, AuthorizeSample: allowSampleFrom(ingress.ID())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ownerService.Close()
+	for _, h := range []host.Host{owner, silent} {
+		connectRendezvousHosts(t, ingress, h)
+	}
+	for _, h := range []host.Host{ingress, silent} {
+		connectRendezvousHosts(t, clientHost, h)
+	}
+	ic, _ := NewClient(ingress, 4*time.Second)
+	f, _ := NewVerifiedForwarder(ic, 32)
+	fan, _ := NewFanoutSampler(FanoutSamplerOptions{Local: ingress.ID(), Client: ic, Provider: StaticServerProvider{Peers: []peer.ID{owner.ID(), silent.ID()}}, Forwarder: f})
+	empty, _ := testRegistry(t, &now, fixedCountryResolver{country: "DE"})
+	ingressService, err := NewService(ServiceOptions{Host: ingress, Registry: empty, RemoteSampler: fan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ingressService.Close()
+	qc, _ := NewClient(clientHost, 4*time.Second)
+	qf, _ := NewVerifiedForwarder(qc, 32)
+	provider, _ := NewCandidateProvider(clientHost.ID(), qc, StaticServerProvider{Peers: []peer.ID{ingress.ID(), silent.ID()}}, qf)
+	started := time.Now()
+	batch, err := provider.GetCandidates(context.Background(), exitselector.CandidateRequest{Country: "DE", Limit: 1})
+	if elapsed := time.Since(started); err != nil || len(batch.Candidates) != 1 || batch.Candidates[0].PeerID != id || elapsed >= 2*time.Second {
+		t.Fatalf("elapsed=%s batch=%+v err=%v", elapsed, batch, err)
+	} else {
+		t.Logf("three distributors, silent sibling, usable batch after %s", elapsed)
+	}
+	until := time.Now().Add(time.Second)
+	for fan.Snapshot().InFlight != 0 && time.Now().Before(until) {
+		time.Sleep(time.Millisecond)
+	}
+	if st := fan.Snapshot(); st.InFlight != 0 || st.Failures != 0 || slowCalls.Load() != 2 {
+		t.Fatalf("cancelled queries: %+v slowCalls=%d", st, slowCalls.Load())
+	}
+}
+
 func TestFrameRejectsOversizeBeforePayloadRead(t *testing.T) {
 	var input bytes.Buffer
 	var header [4]byte

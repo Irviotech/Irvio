@@ -123,6 +123,7 @@ type windowsClientRoutes struct {
 	routes     windowsSessionRoutes
 	dns        windowsSessionDNS
 	directory  io.Closer
+	selected   io.Closer
 	mu         sync.Mutex
 }
 
@@ -184,6 +185,24 @@ func (r *windowsClientRoutes) activate(ctx context.Context, luid uint64, request
 	if err := r.routes.Remove(ctx); err != nil {
 		return nil, localPromotionFailure("remove_control_routes", err)
 	}
+	if request.SelectedRouting != nil {
+		routes, ok := r.routes.(SelectedDestinationRoutes)
+		if !ok {
+			return nil, ErrInvalidConfig
+		}
+		if err := routes.EnsureSelected(ctx, []netip.Addr{request.TunnelControlEndpoint.Addr()}); err != nil {
+			return nil, localPromotionFailure("retain_selected_control_route", err)
+		}
+		if err := r.protection.UpdateTunnel(ctx, luid, nil); err != nil {
+			return nil, localPromotionFailure("activate_selected_tunnel", err)
+		}
+		selected, err := activateSelectedRoutes(ctx, request.SelectedRouting, routes, request)
+		if err != nil {
+			return nil, err
+		}
+		r.selected = selected
+		return control, nil
+	}
 	if err := r.routes.Ensure(ctx, request.Lease.IPv4.IsValid(), request.Lease.IPv6.IsValid()); err != nil {
 		return nil, localPromotionFailure("install_session_routes", err)
 	}
@@ -213,6 +232,12 @@ func (r *windowsClientRoutes) Close() error {
 	defer r.mu.Unlock()
 	// RELEASE precedes this cleanup; keep failed owners retryable without repeating successful closes.
 	var failure error
+	if r.selected != nil {
+		if err := r.selected.Close(); err != nil {
+			return err
+		}
+		r.selected = nil
+	}
 	if r.protection != nil {
 		if err := r.protection.UpdateTunnel(context.Background(), 0, nil); err != nil {
 			failure = errors.Join(failure, err)

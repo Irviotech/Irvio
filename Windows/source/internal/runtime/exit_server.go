@@ -75,6 +75,7 @@ type ExitServerConfig struct {
 	LeaseSweep         time.Duration
 	RequestTimeout     time.Duration
 	Obfuscation        awg.ObfuscationConfig
+	BSE                *awg.BSEConfig
 	MaxPending         int
 	Logger             *slog.Logger
 	M12Enabled         bool
@@ -118,18 +119,27 @@ type exitAWGRotation struct {
 }
 
 type pendingExitSession struct {
-	token     tunnellease.SessionToken
-	remote    peer.ID
-	key       awg.Key
-	keyEpoch  uint64
-	endpoint  awg.SelectedEndpoint
-	ice       *iceconnect.ConnectedSession
-	attempt   *iceconnect.Attempt
-	createdAt time.Time
+	bseOuterMTU int
+	token       tunnellease.SessionToken
+	remote      peer.ID
+	key         awg.Key
+	keyEpoch    uint64
+	endpoint    awg.SelectedEndpoint
+	ice         *iceconnect.ConnectedSession
+	attempt     *iceconnect.Attempt
+	createdAt   time.Time
 }
 
 // A non-nil server returned with an error owns unfinished cleanup and must only be closed.
 func newExitServer(ctx context.Context, config ExitServerConfig, factory exitPlaneFactory) (result *ExitServer, resultErr error) {
+	if config.BSE != nil && !config.M12Enabled {
+		return nil, ErrInvalidConfig
+	}
+	profile, err := awg.SnapshotBSE(config.Obfuscation, config.BSE)
+	if err != nil {
+		return nil, err
+	}
+	config.BSE = profile
 	if config.PrivateAccess != nil && !config.M12Enabled {
 		return nil, ErrInvalidConfig
 	}

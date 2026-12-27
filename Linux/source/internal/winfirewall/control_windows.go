@@ -19,6 +19,7 @@ import (
 	"sync"
 	"unsafe"
 
+	"github.com/Irviodotnet/Irvio/internal/hostaccess"
 	"github.com/Irviodotnet/Irvio/internal/winroute"
 	"golang.org/x/sys/windows"
 )
@@ -35,16 +36,22 @@ type Control struct {
 	endpoint                              netip.AddrPort
 	pool                                  netip.Prefix
 	physical                              bool
+	hostService                           bool
 	protocol                              uint32
 }
 
 // NewControl captures a ready tunnel; owner must be unique and retained by the runtime recovery journal.
 func NewControl(owner windows.GUID, luid uint64, endpoint netip.AddrPort, pool netip.Prefix) (*Control, error) {
+	return newControl(owner, luid, endpoint, pool, false)
+}
+
+func newControl(owner windows.GUID, luid uint64, endpoint netip.AddrPort, pool netip.Prefix, hostService bool) (*Control, error) {
 	if runtime.GOARCH != "amd64" {
 		return nil, fmt.Errorf("Windows Firewall control backend requires amd64")
 	}
 	if owner == (windows.GUID{}) || luid == 0 || !endpoint.Addr().Is4() || !endpoint.Addr().IsPrivate() || endpoint.Port() == 0 ||
-		!pool.IsValid() || !pool.Addr().Is4() || !pool.Addr().IsPrivate() || pool != pool.Masked() || pool.Bits() < 16 || !pool.Contains(endpoint.Addr()) {
+		!pool.IsValid() || !pool.Addr().Is4() || !pool.Addr().IsPrivate() || pool != pool.Masked() || pool.Bits() < 16 ||
+		(!hostService && !pool.Contains(endpoint.Addr())) || (hostService && (pool.Bits() != 32 || pool.Addr() == endpoint.Addr() || !hostaccess.AllowsTCP(endpoint.Port()))) {
 		return nil, fmt.Errorf("control firewall requires an owner, TUN, private IPv4 endpoint and bounded private pool")
 	}
 	row := windows.MibIfRow2{InterfaceLuid: luid}
@@ -62,6 +69,11 @@ func NewControl(owner windows.GUID, luid uint64, endpoint netip.AddrPort, pool n
 	c := &Control{name: "IRVIO.Control." + owner.String(), application: exe, luid: luid, guid: row.InterfaceGuid, owner: owner,
 		iface: windows.UTF16ToString(row.Alias[:]), endpoint: endpoint, pool: pool,
 		description: "IRVIO TCP control v1; tunnel=" + row.InterfaceGuid.String()}
+	if hostService {
+		c.hostService = true
+		c.name = "IRVIO.HostService." + owner.String()
+		c.description = "IRVIO private host service v1; tunnel=" + row.InterfaceGuid.String()
+	}
 	if err := c.validateTunnel(); err != nil {
 		return nil, err
 	}
@@ -194,6 +206,10 @@ func (c *Control) strings() []struct {
 	value string
 } {
 	remote, group := c.pool.String(), "IRVIO.Control.v1"
+	application := c.application
+	if c.hostService {
+		application, group = "", "IRVIO.HostService.v1"
+	}
 	if c.physical {
 		remote, group = "*", "IRVIO.Inbound.v1"
 	}
@@ -201,7 +217,7 @@ func (c *Control) strings() []struct {
 		get   int
 		value string
 	}{
-		{7, c.name}, {9, c.description}, {11, c.application}, {13, ""},
+		{7, c.name}, {9, c.description}, {11, application}, {13, ""},
 		{17, strconv.Itoa(int(c.endpoint.Port()))}, {19, "*"},
 		{21, c.endpoint.Addr().String()}, {23, remote}, {31, "All"}, {35, group},
 	}
@@ -231,7 +247,7 @@ func (c *Control) configure(rule *object) error {
 		return err
 	}
 	for _, field := range c.strings() {
-		if field.get == 13 {
+		if field.get == 13 || c.hostService && field.get == 11 {
 			continue
 		}
 		if err := rule.putString(field.get+1, field.value); err != nil {

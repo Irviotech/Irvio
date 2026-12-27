@@ -35,6 +35,16 @@ func TestM12_IrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T)
 	runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t)
 }
 
+func TestBSE2_IrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T) {
+	runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t,
+		"--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400")
+}
+
+func TestBSE2Controlled_IrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T) {
+	runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t,
+		"--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400", "--bse2-controlled-scheduler")
+}
+
 func TestP1_IrviodLocalAPIControlsFrozenM12Runtime(t *testing.T) {
 	runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t)
 }
@@ -43,10 +53,11 @@ func TestP2_IrvioDartClientControlsFrozenM12Runtime(t *testing.T) {
 	runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t)
 }
 
-func runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T) {
+func runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T, dataPlaneArgs ...string) {
 	requirePrivileged(t)
 	irviod := assertNormalUserExecutable(t, "HYDRA_M4B_HYDRAD")
 	assertNormalUserExecutable(t, "HYDRA_M7_INTERNET")
+	assertNormalUserExecutable(t, "HYDRA_M8_KILLSWITCH")
 
 	lab := newLab(t, "m12-brokered-runtime")
 	topology := buildM10FailoverTopology(lab)
@@ -169,6 +180,7 @@ func runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T) {
 		"--rendezvous-descriptor-ttl", "6s", "--rendezvous-receipt-ttl", "6s",
 		"--lease-ttl", "3s", "--lease-sweep", "100ms",
 		"--lease-renew-lead", "1s", "--lease-renew-retry", "200ms")
+	exitArgs = append(exitArgs, dataPlaneArgs...)
 	exitProcess := lab.startChild("m12-exit", topology.ExitBNamespace, irviod, exitArgs...)
 	exitInfo := waitNodeInfo(t, lab, exitProcess, "m12-exit.stdout.log", 1)
 	registration := waitM11Log(t, lab, exitProcess, "m12-exit.stderr.log", "RENDEZVOUS_REGISTRATIONS", 15*time.Second, func(event map[string]any) bool {
@@ -189,6 +201,7 @@ func runIrviodBrokeredInternetAndRendezvousIndependentRenewal(t *testing.T) {
 		"--local-api-socket", filepath.Join(paths["client"], "control.sock"), "--local-api-group", "root",
 		"--print-node-info", "--print-runtime-events",
 	}
+	clientArgs = append(clientArgs, dataPlaneArgs...)
 	clientProcess := lab.startChild("m12-client", topology.ClientNamespace, irviod, clientArgs...)
 	clientInfo := waitNodeInfo(t, lab, clientProcess, "m12-client.stdout.log", 1)
 	connected := waitM10RuntimeStatus(t, lab, clientProcess, "m12-client.stderr.log", 60*time.Second, func(status m10RuntimeStatus) bool {

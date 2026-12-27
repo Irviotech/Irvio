@@ -60,6 +60,7 @@ type BrokeredClientConnectorConfig struct {
 	Validation       icesession.ValidationConfig
 	SignalConfig     icesignal.Config
 	Obfuscation      awg.ObfuscationConfig
+	BSE              *awg.BSEConfig
 	RenewalLead      time.Duration
 	RenewalRetry     time.Duration
 	RequestTimeout   time.Duration
@@ -217,6 +218,11 @@ func (m *m12Maintenance) Close() error {
 }
 
 func NewBrokeredClientConnector(config BrokeredClientConnectorConfig) (*BrokeredClientConnector, error) {
+	profile, err := awg.SnapshotBSE(config.Obfuscation, config.BSE)
+	if err != nil {
+		return nil, err
+	}
+	config.BSE = profile
 	if config.PrivateTarget != "" && (!validRuntimeTarget(exitselector.Target{Kind: exitselector.TargetPrivatePeer, PeerID: config.PrivateTarget}, true) || config.PrivateTarget == config.LocalPeer) {
 		return nil, ErrInvalidConfig
 	}
@@ -275,7 +281,7 @@ func (c *BrokeredClientConnector) Connect(ctx context.Context, candidate exitsel
 	}
 	resolved, err := c.config.Provider.Resolve(candidate)
 	if err != nil {
-		return exitselector.ConnectResult{Outcome: m12ConnectOutcome(err)}, err
+		return exitselector.ConnectResult{Outcome: m12LocalCandidateOutcome(err)}, err
 	}
 	descriptor, err := sessionestablish.BindingFromSignedAnnouncement(
 		resolved.Descriptor.SignedEnvelope, candidate.PeerID, time.Now().UTC(),
@@ -292,7 +298,7 @@ func (c *BrokeredClientConnector) Connect(ctx context.Context, candidate exitsel
 	if local, verifyErr := sessionestablish.BindingFromSignedAnnouncement(localSigned, c.config.LocalPeer, time.Now().UTC()); verifyErr != nil || local.AWGKeyEpoch != c.config.LocalAWGKeyEpoch {
 		return exitselector.ConnectResult{Outcome: exitselector.OutcomeAuthFailed}, errors.Join(verifyErr, ErrGenerationStale)
 	}
-	profile, err := awg.ObfuscationProfileHash(c.config.Obfuscation)
+	profile, template, err := sessionOfferProfile(awg.Config{Obfuscation: c.config.Obfuscation, BSE: c.config.BSE})
 	if err != nil {
 		return exitselector.ConnectResult{Outcome: exitselector.OutcomeIncompatible}, err
 	}
@@ -308,14 +314,23 @@ func (c *BrokeredClientConnector) Connect(ctx context.Context, candidate exitsel
 	}()
 	carrier, err := c.config.Provider.BrokerCarrier(candidate)
 	if err != nil {
-		return exitselector.ConnectResult{Outcome: m12ConnectOutcome(err)}, err
+		return exitselector.ConnectResult{Outcome: m12LocalCandidateOutcome(err)}, err
 	}
 	runtimeGeneration := c.next.Add(1)
+	localPath, err := limitBSEToGeneration(awg.Config{Obfuscation: c.config.Obfuscation, BSE: c.config.BSE}, generation)
+	if err != nil {
+		return exitselector.ConnectResult{Outcome: exitselector.OutcomeLocalPromotionFailed}, err
+	}
+	var receiveMTU uint32
+	if localPath.BSE != nil {
+		receiveMTU = uint32(localPath.BSE.OuterMTU)
+	}
 	initiator, err := sessionestablish.NewInitiator(sessionestablish.InitiatorOptions{
-		Local: c.config.LocalPeer, PrivateKey: c.config.IdentityPrivate,
+		BSEReceiveOuterMTU: receiveMTU,
+		Local:              c.config.LocalPeer, PrivateKey: c.config.IdentityPrivate,
 		LocalAWGKeyEpoch: c.config.LocalAWGKeyEpoch, SignedAnnouncement: localSigned,
 		NetworkGeneration: uint64(generation.ID()), RuntimeGeneration: runtimeGeneration,
-		AWGProfileHash: profile, Policy: sessionestablish.DefaultPolicy(),
+		AWGProfileHash: profile, BSETemplateHash: template, Policy: sessionestablish.DefaultPolicy(),
 	})
 	if err != nil {
 		return exitselector.ConnectResult{Outcome: exitselector.OutcomeAuthFailed}, err
@@ -349,6 +364,10 @@ func (c *BrokeredClientConnector) Connect(ctx context.Context, candidate exitsel
 	}
 	if err != nil {
 		return exitselector.ConnectResult{Outcome: m12ConnectOutcome(err)}, err
+	}
+	resolvedProfile, err := sessionAnswerProfile(awg.Config{Obfuscation: c.config.Obfuscation, BSE: c.config.BSE}, established.Body, established.BSEHeaderProtection)
+	if err != nil {
+		return exitselector.ConnectResult{Outcome: exitselector.OutcomeIncompatible}, err
 	}
 	readySigned := established.Ready.Ready.Payload.GetReady().SignedAnnouncement
 	binding, err = c.config.Bindings.ResolveSigned(readySigned, candidate.PeerID)
@@ -415,7 +434,8 @@ func (c *BrokeredClientConnector) Connect(ctx context.Context, candidate exitsel
 	maintenance := &m12Maintenance{logger: c.config.Logger}
 	c.config.Logger.Info("BROKERED_DATA_PLANE_INSTALL_STARTED", "peer_id", candidate.PeerID)
 	resource, err := c.config.Installer.Install(ctx, InstallRequest{
-		LocalPeer: c.config.LocalPeer, RemotePeer: candidate.PeerID,
+		BSEProfile: resolvedProfile,
+		LocalPeer:  c.config.LocalPeer, RemotePeer: candidate.PeerID,
 		Transport: generation, ICE: connected, SelectedEndpoint: endpoint,
 		RemoteAWGKey: binding.Key, RemoteAWGKeyEpoch: binding.Binding.KeyEpoch, Lease: lease,
 		TunnelControl: controlRoutes, TunnelControlEndpoint: controlAddress,
@@ -552,6 +572,13 @@ func m12ControlAddress(values [][]byte, port uint32, lease tunnellease.Lease) (n
 		return netip.AddrPort{}, nil, ErrInvalidConfig
 	}
 	return netip.AddrPortFrom(addresses[0], uint16(port)), routes, nil
+}
+
+func m12LocalCandidateOutcome(err error) exitselector.ConnectOutcome {
+	if errors.Is(err, rendezvous.ErrStale) {
+		return exitselector.OutcomeCandidateStale
+	}
+	return m12ConnectOutcome(err)
 }
 
 func m12ConnectOutcome(err error) exitselector.ConnectOutcome {

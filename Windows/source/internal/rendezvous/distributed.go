@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -136,13 +137,15 @@ type FanoutSamplerOptions struct {
 }
 
 type FanoutSampler struct {
-	local     peer.ID
-	client    *Client
-	provider  RendezvousServerProvider
-	forwarder *VerifiedForwarder
-	slots     chan struct{}
-	rpcs      atomic.Uint64
-	failures  atomic.Uint64
+	local      peer.ID
+	client     *Client
+	provider   RendezvousServerProvider
+	forwarder  *VerifiedForwarder
+	slots      chan struct{}
+	rpcs       atomic.Uint64
+	failures   atomic.Uint64
+	rotationMu sync.Mutex
+	rotation   [26 * 26]uint64
 }
 
 type FanoutSnapshot struct {
@@ -171,7 +174,7 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 	if ctx == nil || !validCountry(country) || limit < 1 || limit > MaxCandidates || len(excluded) > MaxExcludedPeers {
 		return nil, true, ErrInvalid
 	}
-	servers, err := s.provider.Servers(ctx, country, MaxOwnerRoutes+2)
+	servers, err := s.provider.Servers(ctx, country, MaxRendezvousCache)
 	if err != nil && len(servers) == 0 {
 		return nil, true, err
 	}
@@ -179,21 +182,7 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 		return nil, true, ctx.Err()
 	}
 	discoveryPartial := err != nil
-	selected := make([]peer.ID, 0, MaxOwnerRoutes)
-	seen := make(map[peer.ID]struct{}, len(servers))
-	for _, server := range servers {
-		if server == "" || server == s.local || server == requester {
-			continue
-		}
-		if _, duplicate := seen[server]; duplicate {
-			continue
-		}
-		seen[server] = struct{}{}
-		selected = append(selected, server)
-		if len(selected) == MaxOwnerRoutes {
-			break
-		}
-	}
+	selected := s.selectServers(servers, requester, country)
 	if len(selected) == 0 {
 		return nil, true, nil
 	}
@@ -203,11 +192,10 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 		err        error
 	}
 	results := make(chan result, len(selected))
-	var workers sync.WaitGroup
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	for _, server := range selected {
-		workers.Add(1)
 		go func(server peer.ID) {
-			defer workers.Done()
 			select {
 			case s.slots <- struct{}{}:
 				defer func() { <-s.slots }()
@@ -217,19 +205,28 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 			}
 			s.rpcs.Add(1)
 			candidates, partial, err := s.client.SampleLocal(ctx, server, country, limit, excluded)
-			if err != nil {
+			if err != nil && ctx.Err() == nil {
 				s.failures.Add(1)
 				reportServerFailure(s.provider, server, err)
 			}
 			results <- result{candidates: candidates, partial: partial, err: err}
 		}(server)
 	}
-	workers.Wait()
-	close(results)
 	all := make([]Candidate, 0, MaxOwnerRoutes*limit)
 	partial := discoveryPartial
 	successes := 0
-	for result := range results {
+	var grace <-chan time.Time
+collect:
+	for range selected {
+		var result result
+		select {
+		case <-ctx.Done():
+			partial = true
+			break collect
+		case <-grace:
+			break collect
+		case result = <-results:
+		}
 		if result.err != nil {
 			partial = true
 			continue
@@ -241,11 +238,23 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 				partial = true
 				break
 			}
+			if candidate.Descriptor.Subject == requester || containsPeer(excluded, candidate.Descriptor.Subject) || !candidate.SatisfiesCountry(country) {
+				continue
+			}
 			if err := s.forwarder.Remember(candidate); err != nil {
 				partial = true
 				continue
 			}
 			all = append(all, candidate)
+		}
+		if grace == nil {
+			merged, err := MergeCandidates(all...)
+			if err != nil {
+				return nil, true, err
+			}
+			if len(merged) >= limit {
+				grace = time.After(candidateMergeGrace)
+			}
 		}
 	}
 	if successes == 0 {
@@ -256,6 +265,36 @@ func (s *FanoutSampler) SampleRemote(ctx context.Context, requester peer.ID, cou
 		return nil, true, err
 	}
 	return merged, partial, nil
+}
+
+// selectServers rotates bounded infrastructure hints independently for each country.
+func (s *FanoutSampler) selectServers(servers []peer.ID, requester peer.ID, country string) []peer.ID {
+	eligible := make([]peer.ID, 0, MaxRendezvousCache)
+	seen := make(map[peer.ID]bool)
+	for _, server := range servers {
+		if server == "" || server == s.local || server == requester || seen[server] {
+			continue
+		}
+		seen[server] = true
+		eligible = append(eligible, server)
+		if len(eligible) == MaxRendezvousCache {
+			break
+		}
+	}
+	if len(eligible) == 0 {
+		return nil
+	}
+	index := int(country[0]-'A')*26 + int(country[1]-'A')
+	s.rotationMu.Lock()
+	start := int(s.rotation[index] % uint64(len(eligible)))
+	count := min(MaxOwnerRoutes, len(eligible))
+	s.rotation[index] += uint64(count)
+	s.rotationMu.Unlock()
+	selected := make([]peer.ID, count)
+	for i := range selected {
+		selected[i] = eligible[(start+i)%len(eligible)]
+	}
+	return selected
 }
 
 func (s *FanoutSampler) Snapshot() FanoutSnapshot {

@@ -31,7 +31,7 @@ import (
 
 const (
 	APIMajor    uint32 = 1
-	APIMinor    uint32 = 8
+	APIMinor    uint32 = 10
 	CoreVersion        = "v1"
 )
 
@@ -366,6 +366,10 @@ func (server *Server) handleContext(parent context.Context, request *localv1.Req
 		defer release()
 	}
 	switch request.Method {
+	case localv1.Method_METHOD_GET_GEOIP_UPDATE, localv1.Method_METHOD_UPDATE_GEOIP:
+		return server.handleGeoIP(request)
+	case localv1.Method_METHOD_GET_SPLIT_TUNNEL, localv1.Method_METHOD_SET_SPLIT_TUNNEL:
+		return server.handleSplit(parent, request)
 	case localv1.Method_METHOD_GET_PRIVATE_STATE, localv1.Method_METHOD_PRIVATE_COMMAND:
 		return server.handlePrivate(parent, request)
 	case localv1.Method_METHOD_GET_TRAFFIC_STATS:
@@ -697,6 +701,8 @@ func (session *serverSession) run(ctx context.Context) {
 				ServerApiMajor: APIMajor, ServerApiMinor: APIMinor, NegotiatedApiMinor: negotiatedMinor,
 				ProductVersion: session.server.config.ProductVersion, CoreVersion: CoreVersion,
 				PrivateNetworkSupported: negotiatedMinor >= 6 && session.server.config.Private != nil,
+				SplitTunnelSupported:    negotiatedMinor >= 9 && session.server.splitSupported(),
+				GeoipUpdateSupported:    negotiatedMinor >= 10 && session.server.geoIPSupported(),
 			}}
 			session.enqueue(&localv1.Envelope{
 				ApiMajor: APIMajor, ApiMinor: APIMinor, RequestId: envelope.RequestId,
@@ -843,6 +849,10 @@ func (session *serverSession) run(ctx context.Context) {
 
 func requiredMinor(method localv1.Method) uint32 {
 	switch {
+	case method == localv1.Method_METHOD_GET_GEOIP_UPDATE || method == localv1.Method_METHOD_UPDATE_GEOIP:
+		return 10
+	case method == localv1.Method_METHOD_GET_SPLIT_TUNNEL || method == localv1.Method_METHOD_SET_SPLIT_TUNNEL:
+		return 9
 	case method == localv1.Method_METHOD_GET_PRIVATE_STATE || method == localv1.Method_METHOD_PRIVATE_COMMAND:
 		return 6
 	case method == localv1.Method_METHOD_GET_TRAFFIC_STATS:

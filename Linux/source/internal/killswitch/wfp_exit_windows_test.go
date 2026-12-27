@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestWindowsExitControlIndependentLifetime(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Network.ExitControl.Local = netip.MustParseAddrPort("10.78.0.2:7891")
-	if *b.network.ExitControl != want {
+	if !reflect.DeepEqual(*b.network.ExitControl, want) {
 		t.Fatal("constructor retained caller pointer")
 	}
 	ctx := context.Background()
@@ -106,24 +107,24 @@ func TestWindowsExitControlIndependentLifetime(t *testing.T) {
 	if err := u.UpdateTunnel(ctx, 99, nil); err != nil {
 		t.Fatal(err)
 	}
-	if *b.network.ExitControl != want {
+	if !reflect.DeepEqual(*b.network.ExitControl, want) {
 		t.Fatal("upstream promotion lost Exit listener")
 	}
 	if err := u.UpdateTunnel(ctx, 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if *b.network.ExitControl != want {
+	if !reflect.DeepEqual(*b.network.ExitControl, want) {
 		t.Fatal("own NO_EXIT lost downstream control")
 	}
 	if err := u.UpdateUnderlay(ctx, c.Network.Application, c.Network.Underlay); err != nil {
 		t.Fatal(err)
 	}
-	if *b.network.ExitControl != want {
+	if !reflect.DeepEqual(*b.network.ExitControl, want) {
 		t.Fatal("underlay update lost downstream control")
 	}
 	before := slices.Clone(s.state.Rules)
 	s.fail = true
-	if err := u.UpdateExitControl(ctx, nil); err == nil || !slices.Equal(before, s.state.Rules) || *b.network.ExitControl != want {
+	if err := u.UpdateExitControl(ctx, nil); err == nil || !slices.Equal(before, s.state.Rules) || !reflect.DeepEqual(*b.network.ExitControl, want) {
 		t.Fatal("failed revoke mutated state", err)
 	}
 	s.fail = false

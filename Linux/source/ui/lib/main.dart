@@ -13,8 +13,9 @@ import 'app/irvio_app.dart';
 import 'app/irvio_app_controller.dart';
 import 'app/desktop_platform.dart';
 import 'app/desktop_integration.dart';
+import 'irvio/website_bootstrap.dart';
 
-const irvioInitialWindowSize = Size(620, 682);
+const irvioInitialWindowSize = Size(651, 682);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +37,7 @@ Future<void> main() async {
 
   final controller = IrvioAppController(
     platform.connect,
+    websiteBootstrap: WebsiteBootstrap.fetch,
     autostart: platform.autostart,
     notifications: platform.notifications,
   );

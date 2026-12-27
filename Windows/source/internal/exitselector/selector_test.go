@@ -428,7 +428,7 @@ func TestSelectorLocalPromotionFailureBacksOffWithoutPoisoningPeer(t *testing.T)
 	candidate := h.candidates(t, 1)[0]
 	h.respondBatch(t, candidate)
 	initial := waitConnectorCall(t, h.connector.calls)
-	_ = h.clock.nextLiveTimer(t, defaultFastConnectTimeout)
+	_ = h.clock.nextLiveTimer(t, defaultInitialConnectTimeout)
 	failure := errors.New("injected local DNS activation failure")
 	connection := newPromotableExitConnection(&OutcomeError{Outcome: OutcomeLocalPromotionFailed, Err: failure})
 	connectSuccess(initial, connection)
@@ -527,7 +527,7 @@ func TestSelectorRepeatedLocalPromotionFailuresRemainBounded(t *testing.T) {
 		candidate.GeneratedAt = h.clock.Now()
 		h.respondBatch(t, candidate)
 		call := waitConnectorCall(t, h.connector.calls)
-		_ = h.clock.nextLiveTimer(t, defaultFastConnectTimeout)
+		_ = h.clock.nextLiveTimer(t, defaultInitialConnectTimeout)
 		connection := newPromotableExitConnection(&OutcomeError{Outcome: OutcomeLocalPromotionFailed, Err: failure})
 		connectSuccess(call, connection)
 		waitSelectorEvent(t, h.selector.Events(), EventLocalPromotionFailed)
@@ -685,17 +685,17 @@ func TestSelectorCorrelatedActiveReserveLossKeepsColdEligibleAfterRouteFailure(t
 	}
 }
 
-func TestSelectorPropagatesFastConnectBudgetAsContextDeadline(t *testing.T) {
+func TestSelectorPropagatesInitialConnectBudgetAsContextDeadline(t *testing.T) {
 	h := newSelectorHarness(t, false)
 	h.respondBatch(t, h.candidates(t, 1)...)
 	call := waitConnectorCall(t, h.connector.calls)
 	deadline, ok := call.ctx.Deadline()
 	if !ok {
-		t.Fatal("fast-connect budget was not propagated to Connector context")
+		t.Fatal("initial-connect budget was not propagated to Connector context")
 	}
 	remaining := time.Until(deadline)
-	if remaining < time.Second || remaining > 1600*time.Millisecond {
-		t.Fatalf("connector deadline remaining = %s, want approximately 1.5s", remaining)
+	if remaining < 9*time.Second || remaining > defaultInitialConnectTimeout {
+		t.Fatalf("connector deadline remaining = %s, want approximately 10s", remaining)
 	}
 }
 
@@ -776,6 +776,82 @@ func TestSelectorAllBrokerRoutesDeadTerminatesCurrentAttemptSet(t *testing.T) {
 	}
 }
 
+func TestSelectorPartialRefreshRetainsReservesThroughExhaustion(t *testing.T) {
+	h := newSelectorHarness(t, false)
+	peers := h.candidates(t, 1, 2, 3, 4, 5, 6)
+	h.respondBatch(t, peers[:3]...)
+	connection := newFakeExitConnection()
+	connectSuccess(waitConnectorCall(t, h.connector.calls), connection)
+	waitSelectorEvent(t, h.selector.Events(), EventActivePromoted)
+	refresh := func(candidates ...Candidate) {
+		t.Helper()
+		if err := h.selector.RefreshNow(); err != nil {
+			t.Fatal(err)
+		}
+		call := waitProviderCall(t, h.provider.calls)
+		call.response <- providerResponse{batch: CandidateBatch{Country: "DE", Partial: true, GeneratedAt: h.clock.Now(), AvailablePeerCount: len(candidates), Candidates: candidates}}
+		waitSelectorEvent(t, h.selector.Events(), EventBackgroundRefreshCompleted)
+	}
+	refresh()
+	snap := h.selector.Current()
+	if snap.Reserve == nil || snap.Cold == nil || snap.Reserve.Candidate.PeerID != peers[1].PeerID || snap.Cold.Candidate.PeerID != peers[2].PeerID {
+		t.Fatalf("lost reserve after partial empty: %+v", snap)
+	}
+	refresh(peers[1])
+	connection.events <- ConnectionEvent{Type: ConnectionFailed}
+	for _, want := range peers[:3] {
+		call := waitConnectorCall(t, h.connector.calls)
+		if call.candidate.PeerID != want.PeerID {
+			t.Fatalf("fallback %v want %v", call.candidate.PeerID, want.PeerID)
+		}
+		connectFailure(call, OutcomeUnavailable)
+	}
+	h.respondBatch(t, peers[3:]...)
+	next := waitConnectorCall(t, h.connector.calls)
+	if next.candidate.PeerID != peers[3].PeerID {
+		t.Fatal("wrong replacement")
+	}
+	connectSuccess(next, newFakeExitConnection())
+	waitSelectorEvent(t, h.selector.Events(), EventActivePromoted)
+	if h.selector.Stats().FreshBatchRequests != 1 {
+		t.Fatal("expected one new batch")
+	}
+}
+
+func TestSelectorPartialRefreshDoesNotResurrectExpiredOrRejected(t *testing.T) {
+	h := newSelectorHarness(t, false)
+	peers := h.candidates(t, 1, 2, 3)
+	peers[1].ExpiresAt = h.now.Add(time.Second)
+	h.respondBatch(t, peers...)
+	connectSuccess(waitConnectorCall(t, h.connector.calls), newFakeExitConnection())
+	waitSelectorEvent(t, h.selector.Events(), EventActivePromoted)
+	h.clock.advance(2 * time.Second)
+	peers[2].Accepting = false
+	if err := h.selector.RefreshNow(); err != nil {
+		t.Fatal(err)
+	}
+	call := waitProviderCall(t, h.provider.calls)
+	call.response <- providerResponse{batch: CandidateBatch{Country: "DE", Partial: true, GeneratedAt: h.clock.Now(), AvailablePeerCount: 1, Candidates: peers[2:]}}
+	waitSelectorEvent(t, h.selector.Events(), EventBackgroundRefreshCompleted)
+	if snap := h.selector.Current(); snap.Reserve != nil || snap.Cold != nil {
+		t.Fatalf("revived unusable reserve: %+v", snap)
+	}
+}
+
+func TestSelectorRecoveredEventHasCommittedSnapshot(t *testing.T) {
+	h := newSelectorHarness(t, false)
+	waitProviderCall(t, h.provider.calls).response <- providerResponse{err: errors.New("offline")}
+	waitSelectorEvent(t, h.selector.Events(), EventProviderUnavailable)
+	if err := h.selector.RefreshNow(); err != nil {
+		t.Fatal(err)
+	}
+	h.respondBatch(t)
+	waitSelectorEvent(t, h.selector.Events(), EventProviderRecovered)
+	if !h.selector.Current().ProviderAvailable {
+		t.Fatal("recovery not visible")
+	}
+}
+
 func TestSelectorExhaustionImmediatelyRequestsFreshBatch(t *testing.T) {
 	h := newSelectorHarness(t, false)
 	candidates := h.candidates(t, 1, 2, 3)
@@ -803,19 +879,23 @@ func TestSelectorExhaustionImmediatelyRequestsFreshBatch(t *testing.T) {
 	}
 }
 
-func TestSelectorInitialCandidateGetsOnlyFastAttempt(t *testing.T) {
+func TestSelectorInitialCandidateGetsOneBoundedAttemptThenFastFallback(t *testing.T) {
 	h := newSelectorHarness(t, false)
 	candidates := h.candidates(t, 1, 2)
 	h.respondBatch(t, candidates...)
 	initial := waitConnectorCall(t, h.connector.calls)
-	fastTimer := h.clock.nextLiveTimer(t, 1500*time.Millisecond)
-	fastTimer.fire(h.clock.advance(1500 * time.Millisecond))
+	initialTimer := h.clock.nextLiveTimer(t, defaultInitialConnectTimeout)
+	initialTimer.fire(h.clock.advance(defaultInitialConnectTimeout))
 	next := waitConnectorCall(t, h.connector.calls)
+	deadline, ok := next.ctx.Deadline()
+	if !ok || time.Until(deadline) > defaultFastConnectTimeout {
+		t.Fatal("reserve fallback lost its fast timeout")
+	}
 	if initial.candidate.PeerID != candidates[0].PeerID || next.candidate.PeerID != candidates[1].PeerID {
 		t.Fatal("initial candidate received recovery privilege or wrong fallback")
 	}
 	if snapshot := h.selector.Current(); snapshot.State != StateConnectingReserve {
-		t.Fatalf("state after initial fast timeout = %d", snapshot.State)
+		t.Fatalf("state after initial timeout = %d", snapshot.State)
 	}
 }
 
@@ -1053,7 +1133,7 @@ func TestSelectorLateRecoveryCannotReplaceNewActive(t *testing.T) {
 	candidates := h.candidates(t, 1, 2, 3)
 	h.respondBatch(t, candidates...)
 	initial := waitConnectorCall(t, h.connector.calls)
-	_ = h.clock.nextLiveTimer(t, defaultFastConnectTimeout)
+	_ = h.clock.nextLiveTimer(t, defaultInitialConnectTimeout)
 	connectionA := newFakeExitConnection()
 	connectSuccess(initial, connectionA)
 	waitSelectorEvent(t, h.selector.Events(), EventActivePromoted)

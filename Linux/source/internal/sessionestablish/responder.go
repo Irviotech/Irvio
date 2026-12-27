@@ -10,10 +10,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"sync"
 	"time"
 
+	"github.com/Irviodotnet/Irvio/internal/awg"
+	"github.com/Irviodotnet/Irvio/internal/bseprofile"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
@@ -59,6 +62,9 @@ func BindingFromSignedAnnouncement(signed []byte, expected peer.ID, now time.Tim
 }
 
 type AnswerResult struct {
+	BSEReceiveOuterMTU   uint32
+	Abort                func(context.Context) error
+	BSEHeaderProtection  awg.HeaderProtectionKey
 	ICEAnswer            *irviov1.IceAnswer
 	ProvisionalGrant     *irviov1.TunnelLease
 	ExitControlAddresses [][]byte
@@ -82,6 +88,7 @@ func (AllowCompatiblePeer) AuthorizePrepare(context.Context, EndPeerContext, *ir
 }
 
 type ResponderOptions struct {
+	BSETemplateHash   [HashSize]byte
 	PrivateMode       bool
 	Local             peer.ID
 	PrivateKey        crypto.PrivKey
@@ -296,6 +303,23 @@ func descriptorLocatorAccepted(body *irviov1.SessionPrepare, current DescriptorB
 }
 
 func (r *Responder) handleOffer(ctx context.Context, message Verified) ([]byte, error) {
+	if message.Payload.GetOffer().BseProfile == nil {
+		var attempt AttemptID
+		copy(attempt[:], message.Payload.AttemptId)
+		r.mu.Lock()
+		pending := r.pending[attempt]
+		live := pending != nil && pending.expires.After(r.options.Now())
+		r.mu.Unlock()
+		if !live {
+			return nil, ErrExpired
+		}
+	}
+	return r.guard.Execute(ctx, message, func(ctx context.Context) ([]byte, error) {
+		return r.processOffer(ctx, message)
+	})
+}
+
+func (r *Responder) processOffer(ctx context.Context, message Verified) (wire []byte, resultErr error) {
 	var attempt AttemptID
 	copy(attempt[:], message.Payload.AttemptId)
 	r.mu.Lock()
@@ -319,41 +343,70 @@ func (r *Responder) handleOffer(ctx context.Context, message Verified) ([]byte, 
 		return nil, ErrConflict
 	}
 	snapshot.context.ClientDescriptor = clientDescriptor
-	return r.guard.Execute(ctx, message, func(ctx context.Context) ([]byte, error) {
-		result, err := r.options.Processor.ProcessOffer(ctx, snapshot.context, message.Payload.GetOffer())
-		if err != nil {
-			return r.decline(message, 3)
+	requested := message.Payload.GetOffer().BseProfile
+	if (requested == nil) != (r.options.BSETemplateHash == ([HashSize]byte{})) ||
+		requested != nil && !bytes.Equal(requested.TemplateHash, r.options.BSETemplateHash[:]) {
+		return r.decline(message, 3)
+	}
+	result, err := r.options.Processor.ProcessOffer(ctx, snapshot.context, message.Payload.GetOffer())
+	if err != nil {
+		return r.decline(message, 3)
+	}
+	defer func() {
+		if resultErr != nil && result.Abort != nil {
+			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			resultErr = errors.Join(resultErr, result.Abort(cleanup))
 		}
-		if err := validateAnswerResult(result, r.options.Now()); err != nil {
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := validateAnswerResult(result, r.options.Now()); err != nil {
+		return nil, err
+	}
+	now := r.options.Now()
+	answerPayload := &irviov1.SessionEstablishPayload{
+		ProtocolVersion: message.Payload.ProtocolVersion,
+		Kind:            irviov1.SessionEstablishKind_SESSION_ESTABLISH_KIND_ANSWER,
+		SenderPeerId:    []byte(r.options.Local), RecipientPeerId: []byte(message.Signer),
+		AttemptId:          append([]byte(nil), message.Payload.AttemptId...),
+		OwnerToken:         append([]byte(nil), message.Payload.OwnerToken...),
+		PredecessorHash:    append([]byte(nil), message.Hash[:]...),
+		CreatedAtUnixMilli: now.UnixMilli(),
+		ExpiresAtUnixMilli: minTime(now.Add(r.options.Policy.MaxLifetime), result.ActivationDeadline).UnixMilli(),
+		Body: &irviov1.SessionEstablishPayload_Answer{Answer: &irviov1.SessionAnswer{
+			OfferHash: append([]byte(nil), message.Hash[:]...), IceAnswer: result.ICEAnswer,
+			ProvisionalGrant:       result.ProvisionalGrant,
+			ExitControlAddresses:   cloneBytes(result.ExitControlAddresses),
+			ExitControlPort:        result.ExitControlPort,
+			AwgProfileHash:         append([]byte(nil), result.AWGProfileHash[:]...),
+			ActivationDeadlineUnix: result.ActivationDeadline.Unix(),
+		}},
+	}
+	if requested != nil {
+		if result.BSEHeaderProtection == (awg.HeaderProtectionKey{}) {
+			return nil, ErrInvalid
+		}
+		binding, err := sessionBSEBinding(message, snapshot.context.Descriptor, result.ProvisionalGrant, result.AWGProfileHash[:], now)
+		if err != nil {
 			return nil, err
 		}
-		now := r.options.Now()
-		answerPayload := &irviov1.SessionEstablishPayload{
-			ProtocolVersion: message.Payload.ProtocolVersion,
-			Kind:            irviov1.SessionEstablishKind_SESSION_ESTABLISH_KIND_ANSWER,
-			SenderPeerId:    []byte(r.options.Local), RecipientPeerId: []byte(message.Signer),
-			AttemptId:          append([]byte(nil), message.Payload.AttemptId...),
-			OwnerToken:         append([]byte(nil), message.Payload.OwnerToken...),
-			PredecessorHash:    append([]byte(nil), message.Hash[:]...),
-			CreatedAtUnixMilli: now.UnixMilli(),
-			ExpiresAtUnixMilli: minTime(now.Add(r.options.Policy.MaxLifetime), result.ActivationDeadline).UnixMilli(),
-			Body: &irviov1.SessionEstablishPayload_Answer{Answer: &irviov1.SessionAnswer{
-				OfferHash: append([]byte(nil), message.Hash[:]...), IceAnswer: result.ICEAnswer,
-				ProvisionalGrant:       result.ProvisionalGrant,
-				ExitControlAddresses:   cloneBytes(result.ExitControlAddresses),
-				ExitControlPort:        result.ExitControlPort,
-				AwgProfileHash:         append([]byte(nil), result.AWGProfileHash[:]...),
-				ActivationDeadlineUnix: result.ActivationDeadline.Unix(),
-			}},
+		encrypted, err := bseprofile.Seal(requested.EphemeralPublicKey, binding, result.BSEHeaderProtection[:])
+		if err != nil {
+			return nil, ErrInvalid
 		}
-		answer, err := Seal(r.options.PrivateKey, answerPayload, now, r.options.Policy)
-		if err == nil {
-			r.mu.Lock()
-			delete(r.pending, attempt)
-			r.mu.Unlock()
-		}
-		return answer, err
-	})
+		answerPayload.GetAnswer().BseProfile = &irviov1.BSEProfileAnswer{ReceiveOuterMtu: result.BSEReceiveOuterMTU, EncryptedHp: encrypted, TemplateHash: append([]byte(nil), r.options.BSETemplateHash[:]...)}
+	} else if result.BSEHeaderProtection != (awg.HeaderProtectionKey{}) {
+		return nil, ErrInvalid
+	}
+	answer, err := Seal(r.options.PrivateKey, answerPayload, now, r.options.Policy)
+	if err == nil {
+		r.mu.Lock()
+		delete(r.pending, attempt)
+		r.mu.Unlock()
+	}
+	return answer, err
 }
 
 func (r *Responder) handleCancel(ctx context.Context, message Verified) ([]byte, error) {

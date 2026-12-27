@@ -37,6 +37,9 @@ func (d *desktopController) intentTarget() exitselector.Target {
 }
 
 func (d *desktopController) restoreIntent(ctx context.Context, state productintent.State) error {
+	if err := d.restoreSplitLocked(state.SplitSession); err != nil {
+		return err
+	}
 	var private privateProductIntent
 	private.Hosting = state.PrivateHosting
 	if state.PrivateTarget != "" {
@@ -115,16 +118,12 @@ func (d *desktopController) connectPrivateLocked(ctx context.Context, intent pri
 	if err != nil || len(addresses) == 0 {
 		return fmt.Errorf("import an IRVIO bootstrap bundle before private CONNECT: %w", irvioruntime.ErrInvalidConfig)
 	}
-	config, err := resolvePrivateProductDaemon(productOptions{role: productruntime.Desktop,
+	config, err := resolvePrivateProductDaemon(productOptions{role: productruntime.Desktop, experimentalBSE: d.experimentalBSE,
 		dataDir: d.dataDir, logger: d.logger, allowTest: d.allowTest, geoipDB: d.geoipDB, platform: d.platform}, addresses, d.privateStore, intent)
 	if err != nil {
 		return err
 	}
 	d.applyWarmDiscovery(&config)
-	daemon, err := irvioruntime.NewDaemon(config)
-	if err != nil {
-		return err
-	}
 	protected := intent.Target != ""
 	if protected {
 		if err := d.ensureProtection(ctx); err != nil {
@@ -133,10 +132,22 @@ func (d *desktopController) connectPrivateLocked(ctx context.Context, intent pri
 		d.recoveryPending = true
 	}
 	if persist {
-		if err := d.intent.WantPrivate(intent.Target, intent.Hosting); err != nil {
+		if protected {
+			if err := d.freezeSplitLocked(); err != nil {
+				return err
+			}
+		}
+		if err := d.intent.WantPrivateWithPolicy(intent.Target, intent.Hosting, d.splitSession); err != nil {
 			return fmt.Errorf("persist private intent: %w", err)
 		}
 		d.desiredPrivate = intent
+	}
+	if err := d.configureSplitLocked(config.Production); err != nil {
+		return err
+	}
+	daemon, err := irvioruntime.NewDaemon(config)
+	if err != nil {
+		return err
 	}
 	return d.startDaemonLocked(ctx, daemon, persist, protected)
 }

@@ -59,11 +59,11 @@ func readWindowsRecord(directory *winfile.Directory, name string) ([]byte, error
 
 func ResolveListenPort(dataDir string) (int, error) {
 	value, err := resolveWindowsRecord(dataDir, ListenPortFilename, func() ([]byte, error) {
-		var random [2]byte
-		if _, err := rand.Read(random[:]); err != nil {
+		port, err := selectWindowsListenPort(randomWindowsListenPort, probeWindowsListenPort)
+		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(listenPortRecord{Version: 1, TCPPort: 40000 + int(binary.BigEndian.Uint16(random[:]))%20000})
+		return json.Marshal(listenPortRecord{Version: 1, TCPPort: port})
 	})
 	if err != nil {
 		return 0, fmt.Errorf("resolve persisted listen port: %w", err)

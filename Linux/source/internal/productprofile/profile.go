@@ -28,12 +28,13 @@ func knownProfileEntry(name string) bool {
 	case "identity.key", "awg-identity", "announcement-incarnation",
 		"hydra.db", "hydra.db-wal", "hydra.db-shm", "hydra.db-journal",
 		"bootstrap-v1.pb", "exit-pool-v1.json", "listen-port-v1.json",
-		"private-access-v1.json", ".private-access-v1.lock", "persistent-sharing-v1.json":
+		"private-access-v1.json", ".private-access-v1.lock", "persistent-sharing-v1.json",
+		"split-tunnel-v1.json", ".split-tunnel-v1.lock":
 		return true
 	}
 	for _, prefix := range []string{
 		".identity-", ".awg-identity-", ".bootstrap-v1-", ".exit-pool-v1-", ".hydra-profile-marker-",
-		".private-access-v1-", ".session-state-",
+		".private-access-v1-", ".session-state-", ".split-tunnel-v1-",
 	} {
 		if strings.HasPrefix(name, prefix) {
 			return true

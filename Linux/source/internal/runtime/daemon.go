@@ -10,6 +10,7 @@ package runtime
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -58,7 +59,8 @@ type DaemonConfig struct {
 
 // Daemon owns process-long resources and exposes a narrow production lifecycle.
 type Daemon struct {
-	config DaemonConfig
+	clientTraffic *ClientDataPlane
+	config        DaemonConfig
 
 	mu                sync.RWMutex
 	rotateMu          sync.Mutex
@@ -75,6 +77,7 @@ type Daemon struct {
 	privateAdminExit  *ExitServer
 	exitPump          *exitTransportPump
 	clientCore        io.Closer
+	selected          *splitSessionRouting
 	platform          daemonPlatform
 	publicRole        *publicRole
 	m12               *m12Runtime
@@ -135,6 +138,17 @@ func NewDaemon(config DaemonConfig) (*Daemon, error) {
 	config.M12.RendezvousPeers = append([]string(nil), config.M12.RendezvousPeers...)
 	if config.Production != nil {
 		copy := *config.Production
+		if err := validateSplitProduction(copy, config.ProtectedMode); err != nil {
+			return nil, err
+		}
+		if copy.BSE != nil && !config.M12.Enabled {
+			return nil, ErrInvalidConfig
+		}
+		resolved, err := resolveProductionBSE(copy, rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+		copy = resolved
 		if copy.UDPPort < 0 || copy.UDPPort > 65535 {
 			return nil, ErrInvalidConfig
 		}
@@ -273,6 +287,11 @@ func (d *Daemon) Start(ctx context.Context) (resultErr error) {
 			return err
 		}
 		d.transport = owner
+		owner, err = d.prepareSelected(ctx, owner, monitor.Current())
+		if err != nil {
+			return err
+		}
+		d.transport = owner
 		bindings := productionBindingResolver(node, awgbinding.NewRegistry())
 		if d.config.Exit {
 			initial, cancelInitial := context.WithTimeout(ctx, d.config.OperationTimeout)
@@ -365,6 +384,7 @@ func (d *Daemon) Start(ctx context.Context) (resultErr error) {
 				return err
 			}
 			d.clientCore = client.core()
+			d.clientTraffic, _ = client.plane.(*ClientDataPlane)
 			if err := d.startClientRuntime(ctx, node, monitor, protection, client.connector, owner, d.clientCore, client.network); err != nil {
 				return err
 			}
@@ -391,10 +411,13 @@ func (d *Daemon) Start(ctx context.Context) (resultErr error) {
 			}
 		}
 	}
+	logBSEImplementation(d.config.Logger, d.config.Production)
 	d.config.Logger.Info(
 		"HYDRAD_RUNTIME_STARTED", "peer_id", node.PeerID(),
 		"awg_key_fingerprint", identity.PublicKey.Fingerprint(),
 		"awg_key_epoch", identity.Epoch, "network_generation", monitor.Current().Generation,
+		"bse_required", d.config.Production != nil && d.config.Production.BSE != nil,
+		"bse_controlled_scheduler", d.config.Production != nil && d.config.Production.BSE != nil && d.config.Production.BSE.ControlledScheduler,
 	)
 	if d.privateHosting != nil {
 		d.mu.Lock()

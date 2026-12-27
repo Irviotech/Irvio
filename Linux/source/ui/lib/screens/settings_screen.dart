@@ -10,6 +10,7 @@ import '../app/irvio_app_controller.dart';
 import '../l10n/irvio_localizations.dart';
 import '../widgets/panel.dart';
 import '../widgets/private_connection_settings.dart';
+import '../widgets/split_tunnel_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -52,11 +53,11 @@ class SettingsScreen extends StatelessWidget {
         children: [
           Text(
             context.l10n.text('general'),
-            style: Theme.of(context).textTheme.labelSmall,
+            style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 8),
           IrvioPanel(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
               children: [
                 _SettingRow(
@@ -69,7 +70,7 @@ class SettingsScreen extends StatelessWidget {
                       ? null
                       : controller.setStartAtLogin,
                 ),
-                const Divider(height: 24),
+                Divider(height: 12, color: Theme.of(context).dividerColor),
                 _SettingRow(
                   icon: Icons.notifications_none_rounded,
                   title: context.l10n.text('showNotifications'),
@@ -89,13 +90,14 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
+
           Text(
             context.l10n.text('appearance'),
-            style: Theme.of(context).textTheme.labelSmall,
+            style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 8),
           IrvioPanel(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
               children: [
                 _ChoiceRow(
@@ -104,6 +106,8 @@ class SettingsScreen extends StatelessWidget {
                   child: DropdownButton<IrvioLanguage>(
                     key: const Key('language-selector'),
                     value: controller.language,
+                    isDense: true,
+                    isExpanded: true,
                     underline: const SizedBox.shrink(),
                     items: IrvioLanguage.values
                         .map(
@@ -120,13 +124,15 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                 ),
-                const Divider(height: 24),
+                Divider(height: 12, color: Theme.of(context).dividerColor),
                 _ChoiceRow(
                   icon: Icons.monitor_outlined,
                   label: context.l10n.text('theme'),
                   child: DropdownButton<ThemeMode>(
                     key: const Key('theme-selector'),
                     value: controller.themeMode,
+                    isDense: true,
+                    isExpanded: true,
                     underline: const SizedBox.shrink(),
                     items: [
                       DropdownMenuItem(
@@ -151,13 +157,15 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          SplitTunnelSettings(client: controller.splitClient),
+          const SizedBox(height: 16),
           Text(
             context.l10n.text('profile'),
-            style: Theme.of(context).textTheme.labelSmall,
+            style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 8),
           IrvioPanel(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -178,12 +186,7 @@ class SettingsScreen extends StatelessWidget {
                               !controller.profileDeletePending
                           ? () => _confirmDelete(context)
                           : null,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                      style: destructiveOutline(context),
                       child: Text(
                         controller.profileDeletePending
                             ? context.l10n.text('restarting')
@@ -282,8 +285,8 @@ class _ChoiceRow extends StatelessWidget {
     children: [
       Icon(icon, color: Theme.of(context).colorScheme.primary),
       const SizedBox(width: 14),
-      Expanded(child: Text(label)),
-      child,
+      Expanded(flex: 2, child: Text(label)),
+      Expanded(child: child),
     ],
   );
 }

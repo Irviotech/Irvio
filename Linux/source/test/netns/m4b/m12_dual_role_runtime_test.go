@@ -22,6 +22,18 @@ import (
 )
 
 func TestM12_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
+	runM12DualRoleRuntime(t)
+}
+
+func TestBSE2_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
+	runM12DualRoleRuntime(t, "--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400")
+}
+
+func TestBSE2Controlled_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
+	runM12DualRoleRuntime(t, "--bse2", "--bse2-capacity", "1000000", "--bse2-outer-mtu", "1400", "--bse2-controlled-scheduler")
+}
+
+func runM12DualRoleRuntime(t *testing.T, dataPlaneArgs ...string) {
 	requirePrivileged(t)
 	irviod := assertNormalUserExecutable(t, "HYDRA_M4B_HYDRAD")
 	assertNormalUserExecutable(t, "HYDRA_M7_INTERNET")
@@ -104,6 +116,7 @@ func TestM12_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
 	exitCArgs = append(exitCArgs,
 		"--rendezvous-v1", "--rendezvous-peer", r2Address,
 		"--lease-ttl", "3s", "--lease-renew-lead", "1s", "--lease-renew-retry", "200ms")
+	exitCArgs = append(exitCArgs, dataPlaneArgs...)
 	exitC := lab.startChild("m12-dual-exit-c", topology.ExitBNamespace, irviod, exitCArgs...)
 	exitCInfo := waitNodeInfo(t, lab, exitC, "m12-dual-exit-c.stdout.log", 1)
 	waitM12RegistrationOwner(t, lab, exitC, "m12-dual-exit-c.stderr.log", r2Info.PeerID)
@@ -121,6 +134,7 @@ func TestM12_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
 	} {
 		nodeAArgs = append(nodeAArgs, "--bypass-prefix", prefix.String())
 	}
+	nodeAArgs = append(nodeAArgs, dataPlaneArgs...)
 	nodeA := lab.startChild("m12-dual-node-a", topology.ExitANamespace, irviod, nodeAArgs...)
 	nodeAInfo := waitNodeInfo(t, lab, nodeA, "m12-dual-node-a.stdout.log", 1)
 	aStatus := waitM10RuntimeStatus(t, lab, nodeA, "m12-dual-node-a.stderr.log", 60*time.Second, func(status m10RuntimeStatus) bool {
@@ -128,13 +142,15 @@ func TestM12_IrviodDualRoleMaintainsIndependentTunnelControl(t *testing.T) {
 	})
 	waitM12RegistrationOwner(t, lab, nodeA, "m12-dual-node-a.stderr.log", r2Info.PeerID)
 
-	clientB := lab.startChild("m12-dual-client-b", topology.ClientNamespace, irviod,
+	clientBArgs := []string{
 		"--data-dir", paths["client-b"], "--listen-port", "45404", "--bootstrap", bootstrap,
 		"--runtime", "--connect", "DE", "--udp-port", "41504", "--tun-name", "hydra0",
 		"--bypass-prefix", netip.PrefixFrom(topology.Client4, 24).Masked().String(),
 		"--lease-ttl", "3s", "--lease-sweep", "100ms", "--lease-renew-lead", "1s", "--lease-renew-retry", "200ms",
 		"--rendezvous-v1", "--rendezvous-peer", r2Address,
-		"--print-node-info", "--print-runtime-events")
+		"--print-node-info", "--print-runtime-events"}
+	clientBArgs = append(clientBArgs, dataPlaneArgs...)
+	clientB := lab.startChild("m12-dual-client-b", topology.ClientNamespace, irviod, clientBArgs...)
 	_ = waitNodeInfo(t, lab, clientB, "m12-dual-client-b.stdout.log", 1)
 	bStatus := waitM10RuntimeStatus(t, lab, clientB, "m12-dual-client-b.stderr.log", 60*time.Second, func(status m10RuntimeStatus) bool {
 		return status.State == irvioruntime.StateConnected && status.ActivePeer == nodeAInfo.PeerID && status.TunnelLeaseID != "" ||

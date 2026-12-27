@@ -48,6 +48,11 @@ func (s *Store) CreateAccessInvitation(now time.Time, lifetime time.Duration) (I
 }
 
 func (s *Store) createInvitation(now time.Time, lifetime time.Duration, automatic bool) (Invitation, error) {
+	return s.CreateInvitationWithHostAccess(now, lifetime, automatic, false)
+}
+
+// CreateInvitationWithHostAccess stores host permission atomically with this single-use invitation.
+func (s *Store) CreateInvitationWithHostAccess(now time.Time, lifetime time.Duration, automatic, allowHostAccess bool) (Invitation, error) {
 	if lifetime < time.Second || lifetime > MaxInvitationLifetime {
 		return Invitation{}, ErrInvalid
 	}
@@ -61,6 +66,7 @@ func (s *Store) createInvitation(now time.Time, lifetime time.Duration, automati
 	}
 	invite := Invitation{ID: id, Secret: secret, CreatedAt: now.Unix(), ExpiresAt: now.Add(lifetime).Unix(), State: "open"}
 	invite.AutoApprove = automatic
+	invite.AllowHostAccess = allowHostAccess
 	err = s.update(func(state *State) error { state.Invitations = append(state.Invitations, invite); return nil })
 	if err != nil {
 		return Invitation{}, err
@@ -122,12 +128,13 @@ func (s *Store) Approve(id, name string, now time.Time) error {
 }
 
 func grantInvitation(state *State, invite *Invitation, name string) {
-	member := Member{PeerID: invite.Client, Name: name, Allowed: true, Revision: state.Revision}
+	member := Member{PeerID: invite.Client, Name: name, Allowed: true, Revision: state.Revision, AllowHostAccess: invite.AllowHostAccess}
 	found := false
 	for j := range state.Members {
 		if state.Members[j].PeerID == invite.Client {
 			if state.Members[j].Allowed {
 				member.Revision = state.Members[j].Revision
+				member.AllowHostAccess = state.Members[j].AllowHostAccess
 			}
 			state.Members[j] = member
 			found = true
@@ -165,6 +172,7 @@ func (s *Store) Revoke(client peer.ID) error {
 		for i := range state.Members {
 			if state.Members[i].PeerID == client.String() {
 				state.Members[i].Allowed = false
+				state.Members[i].AllowHostAccess = false
 				state.Members[i].Revision = state.Revision
 				return nil
 			}

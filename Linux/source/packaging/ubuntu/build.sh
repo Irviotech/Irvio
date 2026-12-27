@@ -47,6 +47,9 @@ rsync -a --exclude=build --exclude=.dart_tool --exclude=linux/flutter/ephemeral 
         flutter build linux --release --no-pub
 )
 cp -a "$ui_source/build/linux/x64/release/bundle/." "$bundle/payload/ui/"
+deploy_assets=${IRVIO_DEPLOY_ASSETS:?Set IRVIO_DEPLOY_ASSETS to the output of packaging/ubuntu/build-deploy.sh}
+install -m 0755 "$deploy_assets/irvio-deploy" "$bundle/payload/ui/"
+install -m 0644 "$deploy_assets/irvio-deploy.tar.gz" "$bundle/payload/ui/"
 install -m 0644 "$MMDB" "$bundle/payload/geo/country.mmdb"
 install -m 0644 "$SRC/DB-IP-ATTRIBUTION.md" "$bundle/payload/geo/ATTRIBUTION.md"
 install -m 0644 "$SRC/DB-IP-ATTRIBUTION.md" "$bundle/licenses/DB-IP-ATTRIBUTION.md"
@@ -57,7 +60,7 @@ install -m 0644 "$SRC/scripts/common.sh" "$bundle/scripts/"
 install -m 0644 "$SRC/scripts/server.sh" "$SRC/scripts/server-health.py" "$bundle/scripts/"
 install -m 0755 "$SRC/scripts/check-server.sh" "$bundle/scripts/"
 install -m 0644 "$SRC/integration/systemd/irvio-server.service" "$bundle/integration/systemd/"
-sed "s/irvio-1.1.0-alpha.20261005.4-ubuntu-amd64/$NAME/g" "$SRC/install.md" > "$bundle/install.md"
+sed "s/irvio-1.1.0-alpha.20261005.4-ubuntu-amd64/$NAME/g" "$SRC/install.md" > "$OUT/install.md"
 install -m 0755 "$SRC/integration/irvio" "$bundle/integration/"
 install -m 0644 "$SRC/integration/irvio.desktop" "$SRC/integration/INSTALL_MARKER" "$bundle/integration/"
 for unit in irviod.service irvio.socket irvio-boot-recover.service irvio-persistent.service; do
@@ -80,7 +83,7 @@ while IFS='|' read -r module version directory; do
         github.com/hashicorp/golang-lru|github.com/libp2p/go-yamux/v5)
             # Corresponding, unmodified upstream MPL-covered module sources.
             mkdir -p "$dest/source"
-            rsync -am --exclude='*_test.go' --exclude='.*' --include='*/' \
+            rsync -am --exclude='*_test.go' --exclude='testing.go' --exclude='.*' --include='*/' \
                 --include='*.go' --include='go.mod' --include='go.sum' --exclude='*' \
                 "$directory/" "$dest/source/" ;;
     esac
@@ -88,6 +91,7 @@ done < "$work/go-modules.txt"
 jq -r '.packages[] | [.name, .rootUri] | @tsv' "$ui_source/.dart_tool/package_config.json" > "$work/dart-packages.txt"
 while IFS=$'\t' read -r package uri; do
     [[ $uri == file://* ]] || continue
+    case $package in test_api|leak_tracker_testing|leak_tracker_flutter_testing) continue ;; esac
     directory=${uri#file://}
     for notice in "$directory"/LICENSE* "$directory"/COPYING* "$directory"/NOTICE*; do
         [[ -f $notice ]] || continue
@@ -101,8 +105,8 @@ while IFS=$'\t' read -r package uri; do
 done < "$work/dart-packages.txt"
 install -m 0644 "$bundle/payload/ui/data/flutter_assets/NOTICES.Z" "$bundle/licenses/flutter/NOTICES.Z"
 install -m 0644 "$REPO/LICENSE" "$bundle/licenses/AGPL-3.0-only.txt"
-go version -m "$bundle/payload/bin/irviod" > "$bundle/GO_BUILD_INFO.txt"
-source_head=unversioned-snapshot
+go version -m "$bundle/payload/bin/irviod" > "$OUT/GO_BUILD_INFO.txt"
+source_head=${IRVIO_SOURCE_REVISION:-unversioned-snapshot}
 source_branch=unversioned-snapshot
 source_state='source snapshot; not a tagged release'
 diff_sha256=unavailable
@@ -137,6 +141,5 @@ chmod -R go-w "$bundle"
 )
 tar --sort=name --owner=0 --group=0 --numeric-owner -C "$work" -czf "$OUT/$NAME.tar.gz" "$NAME"
 (cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
-install -m 0644 "$bundle/install.md" "$OUT/install.md"
 install -m 0644 "$bundle/BUILD_INFO.json" "$OUT/BUILD_INFO.json"
 printf 'Archive: %s\nStaging (retained for validation): %s\n' "$OUT/$NAME.tar.gz" "$bundle"

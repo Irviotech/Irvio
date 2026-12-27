@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../l10n/irvio_localizations.dart';
 import '../models/irvio_models.dart';
 import '../screens/about_screen.dart';
+import '../screens/deploy_server_screen.dart';
 import '../screens/diagnostics_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/logs_screen.dart';
@@ -19,6 +20,7 @@ import '../theme/irvio_theme.dart';
 import '../widgets/irvio_logo.dart';
 import '../widgets/traffic_summary.dart';
 import 'irvio_app_controller.dart';
+import '../widgets/connection_control.dart';
 
 class IrvioShell extends StatelessWidget {
   const IrvioShell({
@@ -76,38 +78,50 @@ class IrvioShell extends StatelessWidget {
                             .withValues(alpha: .45),
                       ),
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          child: switch (controller.page) {
-                            IrvioPage.privateNetwork => PrivateNetworkScreen(
-                              key: const ValueKey('privateNetwork'),
-                              controller: controller,
+                        child: IndexedStack(
+                          sizing: StackFit.expand,
+                          index: controller.page == IrvioPage.deploy ? 1 : 0,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              child: switch (controller.page) {
+                                IrvioPage.deploy => const SizedBox.shrink(),
+                                IrvioPage.privateNetwork =>
+                                  PrivateNetworkScreen(
+                                    key: const ValueKey('privateNetwork'),
+                                    controller: controller,
+                                  ),
+                                IrvioPage.home => HomeScreen(
+                                  key: const ValueKey('home'),
+                                  controller: controller,
+                                ),
+                                IrvioPage.settings => SettingsScreen(
+                                  key: const ValueKey('settings'),
+                                  controller: controller,
+                                ),
+                                IrvioPage.diagnostics => DiagnosticsScreen(
+                                  key: const ValueKey('diagnostics'),
+                                  controller: controller,
+                                ),
+                                IrvioPage.logs => LogsScreen(
+                                  key: const ValueKey('logs'),
+                                  controller: controller,
+                                ),
+                                IrvioPage.share => ShareIrvioScreen(
+                                  key: const ValueKey('share'),
+                                  controller: controller,
+                                ),
+                                IrvioPage.about => AboutScreen(
+                                  key: const ValueKey('about'),
+                                  controller: controller,
+                                ),
+                              },
                             ),
-                            IrvioPage.home => HomeScreen(
-                              key: const ValueKey('home'),
-                              controller: controller,
+                            ExcludeFocus(
+                              excluding: controller.page != IrvioPage.deploy,
+                              child: const DeployServerScreen(),
                             ),
-                            IrvioPage.settings => SettingsScreen(
-                              key: const ValueKey('settings'),
-                              controller: controller,
-                            ),
-                            IrvioPage.diagnostics => DiagnosticsScreen(
-                              key: const ValueKey('diagnostics'),
-                              controller: controller,
-                            ),
-                            IrvioPage.logs => LogsScreen(
-                              key: const ValueKey('logs'),
-                              controller: controller,
-                            ),
-                            IrvioPage.share => ShareIrvioScreen(
-                              key: const ValueKey('share'),
-                              controller: controller,
-                            ),
-                            IrvioPage.about => AboutScreen(
-                              key: const ValueKey('about'),
-                              controller: controller,
-                            ),
-                          },
+                          ],
                         ),
                       ),
                     ],
@@ -185,6 +199,12 @@ class _Sidebar extends StatelessWidget {
                   label: context.l10n.text('privateNetwork'),
                   selected: controller.page == IrvioPage.privateNetwork,
                   onTap: () => controller.selectPage(IrvioPage.privateNetwork),
+                ),
+                _NavItem(
+                  icon: Icons.dns_outlined,
+                  label: context.l10n.text('Deploy SRV'),
+                  selected: controller.page == IrvioPage.deploy,
+                  onTap: () => controller.selectPage(IrvioPage.deploy),
                 ),
                 _NavItem(
                   icon: Icons.settings_outlined,
@@ -314,11 +334,14 @@ class _NavItem extends StatelessWidget {
 
 Color _statusColor(IrvioAppController controller) {
   if (!controller.daemonAvailable) return Colors.grey;
-  if (controller.disconnectPending) return irvioAmber;
-  return switch (controller.status.state) {
+  return switch (displayedConnectionState(
+    controller.status.state,
+    controller.connectPending,
+    controller.disconnectPending,
+  )) {
     IrvioConnectionState.connected => irvioGreen,
     IrvioConnectionState.hosting => irvioBlue,
-    IrvioConnectionState.connecting ||
+    IrvioConnectionState.connecting => irvioConnectingBlue,
     IrvioConnectionState.recovering ||
     IrvioConnectionState.disconnecting => irvioAmber,
     IrvioConnectionState.noNetwork ||
@@ -332,10 +355,11 @@ String _shortStatus(IrvioAppController controller) {
   if (!controller.daemonAvailable) {
     return controller.strings.text('daemonOffline');
   }
-  if (controller.disconnectPending) {
-    return controller.strings.connectionState(
-      IrvioConnectionState.disconnecting,
-    );
-  }
-  return controller.strings.connectionState(controller.status.state);
+  return controller.strings.connectionState(
+    displayedConnectionState(
+      controller.status.state,
+      controller.connectPending,
+      controller.disconnectPending,
+    ),
+  );
 }

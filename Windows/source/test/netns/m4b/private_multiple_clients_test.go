@@ -23,7 +23,7 @@ import (
 
 func runPrivateMultipleClients(t *testing.T, ctx context.Context, lab *lab, host, first, second *localapi.Client,
 	namespaces []string, ips []netip.Addr, base, hostID, firstID string, baseline map[int]map[string]string,
-	selective bool, enroll func(*localapi.Client, *localapi.Client)) {
+	selective bool, enroll func(*localapi.Client, *localapi.Client), checks ...func()) {
 	t.Helper()
 	secondState, err := second.GetPrivateState(ctx, 0, 64)
 	if err != nil || secondState.GetLocalPeerId() == "" || secondState.GetLocalPeerId() == firstID {
@@ -79,6 +79,14 @@ func runPrivateMultipleClients(t *testing.T, ctx context.Context, lab *lab, host
 	traffic(first, 6, true)
 	traffic(second, 8, true)
 	count(2)
+	for _, check := range checks {
+		if check != nil {
+			check()
+			traffic(first, 6, true)
+			traffic(second, 8, true)
+			count(2)
+		}
+	}
 	if selective {
 		started := time.Now()
 		if _, err := host.PrivateCommand(ctx, &localv1.PrivateCommand{Action: localv1.PrivateAction_PRIVATE_ACTION_REVOKE_MEMBER, PeerId: firstID}); err != nil {

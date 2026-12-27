@@ -54,6 +54,7 @@ type RegistrationManager struct {
 	closed           bool
 	failures         int
 	closeOnce        sync.Once
+	closeDone        chan struct{}
 	closeErr         error
 	privateLocator   [32]byte
 	privateEndpoint  *PrivateEnrollmentEndpoint
@@ -163,14 +164,21 @@ func (m *RegistrationManager) DescriptorChanged() {
 }
 
 func (m *RegistrationManager) reconcile() int {
+	ctx, cancel := context.WithTimeout(m.ctx, m.options.OperationTimeout)
+	defer cancel()
 	m.mu.Lock()
+	removed := false
 	for server, registration := range m.active {
 		select {
 		case <-registration.Done():
 			delete(m.active, server)
+			removed = true
 			reportServerFailure(m.options.Servers, server, ErrRouteFailed)
 		default:
 		}
+	}
+	if removed && m.privateEndpoint != nil {
+		m.updatePrivateOwnersLocked()
 	}
 	active := len(m.active)
 	m.mu.Unlock()
@@ -194,8 +202,8 @@ func (m *RegistrationManager) reconcile() int {
 	m.mu.Unlock()
 	if changed {
 		updated := true
-		for _, registration := range current {
-			updateContext, cancel := context.WithTimeout(m.ctx, m.options.OperationTimeout)
+		for index, registration := range current {
+			updateContext, cancel := context.WithTimeout(ctx, registrationAttemptBudget(ctx, len(current)-index+1))
 			err := registration.Update(updateContext, descriptor)
 			cancel()
 			if err != nil {
@@ -213,9 +221,9 @@ func (m *RegistrationManager) reconcile() int {
 		m.publish()
 		return active
 	}
-	ctx, cancel := context.WithTimeout(m.ctx, m.options.OperationTimeout)
-	defer cancel()
-	servers, err := m.options.Servers.Servers(ctx, "", MaxRendezvousCache)
+	discoveryContext, stopDiscovery := context.WithTimeout(ctx, min(5*time.Second, m.options.OperationTimeout/4))
+	servers, err := m.options.Servers.Servers(discoveryContext, "", MaxRendezvousCache)
+	stopDiscovery()
 	if err != nil && len(servers) == 0 {
 		if active == 0 {
 			m.failures++
@@ -225,8 +233,19 @@ func (m *RegistrationManager) reconcile() int {
 	}
 	servers = append([]peer.ID(nil), servers...)
 	shufflePeers(servers)
-	attempts := 0
+	eligible := servers[:0]
+	m.mu.Lock()
+	seen := make(map[peer.ID]bool)
 	for _, server := range servers {
+		if server != "" && server != m.options.Host.ID() && m.active[server] == nil && !seen[server] {
+			seen[server] = true
+			eligible = append(eligible, server)
+		}
+	}
+	m.mu.Unlock()
+	servers = eligible[:min(len(eligible), MaxRegistrationDialAttempts)]
+	attempts := 0
+	for index, server := range servers {
 		if active >= MaxExitRegistrations || attempts >= MaxRegistrationDialAttempts || ctx.Err() != nil {
 			break
 		}
@@ -240,6 +259,7 @@ func (m *RegistrationManager) reconcile() int {
 			continue
 		}
 		attempts++
+		attempt, stopAttempt := context.WithTimeout(ctx, registrationAttemptBudget(ctx, len(servers)-index))
 		clientOptions := RegistrationClientOptions{
 			Host: m.options.Host, Server: server, SignedDescriptor: descriptor,
 			Config: m.options.Config, Handler: m.options.Handler,
@@ -247,13 +267,14 @@ func (m *RegistrationManager) reconcile() int {
 		var registration *RegistrationClient
 		var err error
 		if m.privateEndpoint != nil {
-			err = m.privateAuthorize.VerifyPrivateOwner(ctx, server)
+			err = m.privateAuthorize.VerifyPrivateOwner(attempt, server)
 			if err == nil {
-				registration, err = OpenPrivateRegistration(ctx, clientOptions, m.privateLocator)
+				registration, err = OpenPrivateRegistration(attempt, clientOptions, m.privateLocator)
 			}
 		} else {
-			registration, err = OpenRegistration(ctx, clientOptions)
+			registration, err = OpenRegistration(attempt, clientOptions)
 		}
+		stopAttempt()
 		if err != nil {
 			reportServerFailure(m.options.Servers, server, err)
 			m.options.Logger.Warn("RENDEZVOUS_REGISTRATION_REPAIR_FAILED",
@@ -281,9 +302,9 @@ func (m *RegistrationManager) reconcile() int {
 		active++
 		if m.privateEndpoint != nil {
 			m.updatePrivateOwnersLocked()
-			m.watchers.Add(1)
-			go m.watchPrivateRegistration(server, registration)
 		}
+		m.watchers.Add(1)
+		go m.watchRegistration(server, registration)
 		m.mu.Unlock()
 	}
 	if active > 0 {
@@ -293,6 +314,14 @@ func (m *RegistrationManager) reconcile() int {
 	}
 	m.publish()
 	return active
+}
+
+func registrationAttemptBudget(ctx context.Context, remaining int) time.Duration {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 5 * time.Second
+	}
+	return min(5*time.Second, max(time.Nanosecond, time.Until(deadline)/time.Duration(max(1, remaining))))
 }
 
 func (m *RegistrationManager) updatePrivateOwnersLocked() {
@@ -310,7 +339,7 @@ func (m *RegistrationManager) updatePrivateOwnersLocked() {
 	_ = m.privateEndpoint.SetOwners(owners)
 }
 
-func (m *RegistrationManager) watchPrivateRegistration(owner peer.ID, registration *RegistrationClient) {
+func (m *RegistrationManager) watchRegistration(owner peer.ID, registration *RegistrationClient) {
 	defer m.watchers.Done()
 	select {
 	case <-m.ctx.Done():
@@ -318,10 +347,14 @@ func (m *RegistrationManager) watchPrivateRegistration(owner peer.ID, registrati
 	case <-registration.Done():
 	}
 	m.mu.Lock()
-	if m.active[owner] == registration {
-		delete(m.active, owner)
+	if m.closed || m.ctx.Err() != nil || m.active[owner] != registration {
+		m.mu.Unlock()
+		return
 	}
-	m.updatePrivateOwnersLocked()
+	if m.privateEndpoint != nil {
+		delete(m.active, owner)
+		m.updatePrivateOwnersLocked()
+	}
 	m.mu.Unlock()
 	m.DescriptorChanged()
 }
@@ -373,8 +406,12 @@ func (m *RegistrationManager) Snapshot() RegistrationManagerSnapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	servers := make([]peer.ID, 0, len(m.active))
-	for server := range m.active {
-		servers = append(servers, server)
+	for server, registration := range m.active {
+		select {
+		case <-registration.Done():
+		default:
+			servers = append(servers, server)
+		}
 	}
 	return RegistrationManagerSnapshot{Active: len(servers), Servers: servers, Closed: m.closed}
 }
@@ -401,7 +438,13 @@ func (m *RegistrationManager) Close(ctx context.Context) error {
 	if m == nil {
 		return nil
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.options.OperationTimeout)
+	defer cancel()
 	m.closeOnce.Do(func() {
+		m.closeDone = make(chan struct{})
 		m.mu.Lock()
 		m.closed = true
 		if m.privateEndpoint != nil {
@@ -412,17 +455,26 @@ func (m *RegistrationManager) Close(ctx context.Context) error {
 		}
 		started := m.ctx != nil
 		m.mu.Unlock()
-		if started {
-			<-m.done
-		}
-		m.watchers.Wait()
-		m.mu.Lock()
-		active := m.active
-		m.active = make(map[peer.ID]*RegistrationClient)
-		m.mu.Unlock()
-		for _, registration := range active {
-			m.closeErr = errors.Join(m.closeErr, registration.Close(ctx))
-		}
+
+		go func() {
+			defer close(m.closeDone)
+			if started {
+				<-m.done
+			}
+			m.watchers.Wait()
+			m.mu.Lock()
+			active := m.active
+			m.active = make(map[peer.ID]*RegistrationClient)
+			m.mu.Unlock()
+			for _, registration := range active {
+				m.closeErr = errors.Join(m.closeErr, registration.Close(ctx))
+			}
+		}()
 	})
-	return m.closeErr
+	select {
+	case <-m.closeDone:
+		return m.closeErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

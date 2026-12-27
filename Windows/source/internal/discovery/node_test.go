@@ -16,7 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	libprotocol "github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/Irviodotnet/Irvio/internal/protocol"
 	"github.com/Irviodotnet/Irvio/internal/reachability"
@@ -46,6 +49,30 @@ func TestRenewAnnouncementIncrementsSequenceWithinEpoch(t *testing.T) {
 	}
 	if node.announcement.CreatedAtUnix < createdAt {
 		t.Fatal("renewal moved creation time backwards")
+	}
+}
+
+func TestBootstrapProbeRotationAfterSharedTimeout(t *testing.T) {
+	peers := []peer.AddrInfo{{ID: "one"}, {ID: "two"}, {ID: "three"}, {ID: "live"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var order []peer.ID
+	next := probeBootstrapPeers(ctx, peers, 0, func(ctx context.Context, id peer.ID) bool {
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("unbounded probe")
+		}
+		order = append(order, id)
+		if len(order) == 3 {
+			cancel()
+		}
+		return false
+	})
+	if next != 3 || len(order) != 3 {
+		t.Fatalf("first pass: %v next=%d", order, next)
+	}
+	next = probeBootstrapPeers(context.Background(), peers, next, func(_ context.Context, id peer.ID) bool { order = append(order, id); return id == "live" })
+	if len(order) != 4 || order[3] != "live" || next != 0 {
+		t.Fatalf("second pass: %v next=%d", order, next)
 	}
 }
 
@@ -299,6 +326,66 @@ func TestExitAdvertisesAfterJoiningDHT(t *testing.T) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func TestDHTTimeoutLeavesExistingControlStreamUsable(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	intro, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer intro.Close()
+	held := make(chan struct{})
+	defer close(held)
+	probed := make(chan struct{}, 1)
+	intro.SetStreamHandler(dhtProtocolPrefix+"/kad/1.0.0", func(s network.Stream) {
+		defer s.Close()
+		select {
+		case probed <- struct{}{}:
+		default:
+		}
+		<-held
+	})
+	node, err := Start(context.Background(), Config{DataDir: discoveryTestDir(t), DHTMode: "server", Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer node.Close()
+	info := peer.AddrInfo{ID: intro.ID(), Addrs: intro.Addrs()}
+	probeNode := &Node{host: node.Host(), dht: node.dht, logger: logger, bootstrapPeers: []peer.AddrInfo{info}}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := node.Host().Connect(ctx, info); err != nil {
+		t.Fatal(err)
+	}
+	const echoID = libprotocol.ID("/irvio/test/control-stream/1")
+	intro.SetStreamHandler(echoID, func(s network.Stream) { defer s.Close(); _, _ = io.Copy(s, s) })
+	stream, err := node.Host().NewStream(ctx, intro.ID(), echoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	echo := func() {
+		t.Helper()
+		_ = stream.SetDeadline(time.Now().Add(time.Second))
+		if _, err := stream.Write([]byte{7}); err != nil {
+			t.Fatal(err)
+		}
+		var b [1]byte
+		if _, err := io.ReadFull(stream, b[:]); err != nil || b[0] != 7 {
+			t.Fatalf("control stream interrupted: %v", err)
+		}
+	}
+	echo()
+	if err := probeNode.EnsureRoutingPeers(ctx); err == nil {
+		t.Fatal("silent DHT peer unexpectedly recovered the routing table")
+	}
+	select {
+	case <-probed:
+	default:
+		t.Fatal("DHT outage not exercised")
+	}
+	echo()
 }
 
 func TestRendezvousCountryReadvertiseRecoversEmptyRoutingTable(t *testing.T) {

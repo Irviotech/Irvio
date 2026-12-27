@@ -4,6 +4,8 @@
 // https://irvio.net
 // irvio@proton.me
 
+import '../widgets/panel.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -321,9 +323,9 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
     String details,
     List<Widget> actions, {
     bool sharing = false,
-  }) => Card(
-    margin: sharing ? const EdgeInsets.only(bottom: 12) : null,
-    child: Padding(
+  }) => Padding(
+    padding: EdgeInsets.only(bottom: sharing ? 12 : 8),
+    child: IrvioPanel(
       padding: EdgeInsets.all(sharing ? 20 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,13 +387,57 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
     }
   }
 
-  Future<void> _createAccess() => _run(
-    wire.PrivateCommand(
-      action: wire.PrivateAction.PRIVATE_ACTION_CREATE_INVITATION,
-      lifetimeSeconds: 3600,
-      autoApprove: true,
-    ),
-  );
+  Future<void> _createAccess() async {
+    final revision = widget.controller.privateNetwork.contextRevision;
+    var allowHostAccess = false;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(context.l10n.text('privateInvitation')),
+          content: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CheckboxListTile(
+                  key: const Key('private-invitation-host-access'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(context.l10n.text('privateHostAccess')),
+                  value: allowHostAccess,
+                  onChanged: (value) =>
+                      update(() => allowHostAccess = value ?? false),
+                ),
+                Text(context.l10n.text('privateHostAccessHint')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.text('cancel')),
+            ),
+            FilledButton(
+              key: const Key('private-create-invitation'),
+              onPressed: () => Navigator.pop(context, allowHostAccess),
+              child: Text(context.l10n.text('privateCreate')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !_validContext(revision)) return;
+    await _run(
+      wire.PrivateCommand(
+        action: wire.PrivateAction.PRIVATE_ACTION_CREATE_INVITATION,
+        lifetimeSeconds: 3600,
+        autoApprove: true,
+        allowHostAccess: choice,
+      ),
+    );
+  }
 
   Future<void> _connectInvitation() async {
     final model = widget.controller.privateNetwork;
@@ -475,6 +521,12 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
       final model = app.privateNetwork;
       final state = model.state;
       final idle = app.status.state == IrvioConnectionState.disconnected;
+      final activeFriend = !idle && app.status.privateTargetPeerId.isNotEmpty;
+      final targets = state?.targets.toList() ?? <wire.PrivateTarget>[];
+      if (activeFriend &&
+          !targets.any((t) => t.peerId == app.status.privateTargetPeerId)) {
+        targets.add(wire.PrivateTarget(peerId: app.status.privateTargetPeerId));
+      }
       final s = context.l10n;
       final blocked =
           _startingSharing ||
@@ -484,16 +536,17 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
       final bootstrapMissing =
           app.bootstrapState != null &&
           app.bootstrapState!.configuredCount == 0;
-      final panel =
-          _panel ??
-          (state?.hostingWanted == true ||
-                  state?.members.isNotEmpty == true ||
-                  state?.invitations.isNotEmpty == true
-              ? 'share'
-              : (state?.targets.isNotEmpty == true ||
-                    state?.enrollments.isNotEmpty == true)
-              ? 'join'
-              : null);
+      final panel = activeFriend
+          ? 'join'
+          : _panel ??
+                (state?.hostingWanted == true ||
+                        state?.members.isNotEmpty == true ||
+                        state?.invitations.isNotEmpty == true
+                    ? 'share'
+                    : (state?.targets.isNotEmpty == true ||
+                          state?.enrollments.isNotEmpty == true)
+                    ? 'join'
+                    : null);
       return ListView(
         padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
         children: [
@@ -655,6 +708,34 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
                     ),
                     member.peerId,
                     [
+                      Tooltip(
+                        message: s.text('privateHostAccessHint'),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: member.allowHostAccess,
+                              onChanged: app.commandPending || model.busy
+                                  ? null
+                                  : (value) => _run(
+                                      wire.PrivateCommand(
+                                        action: wire
+                                            .PrivateAction
+                                            .PRIVATE_ACTION_SET_HOST_ACCESS,
+                                        peerId: member.peerId,
+                                        allowHostAccess: value ?? false,
+                                      ),
+                                    ),
+                            ),
+                            Text(s.text('privateHostAccess')),
+                          ],
+                        ),
+                      ),
+                      if (member.allowHostAccess &&
+                          state!.hostAccessAddress.isNotEmpty)
+                        SelectableText(
+                          '${s.text('privateHostAddress')}: ${state.hostAccessAddress}',
+                        ),
                       _action(
                         'privateRevoke',
                         wire.PrivateCommand(
@@ -669,10 +750,11 @@ class _PrivateNetworkScreenState extends State<PrivateNetworkScreen> {
                   ),
             ],
             if (panel == 'join') ...[
-              if (state?.targets.isNotEmpty == true ||
-                  model.connectingInvitation) ...[
+              if (targets.isNotEmpty || model.connectingInvitation) ...[
+                Text(s.text('privateSavedConnections')),
+                const SizedBox(height: 10),
                 PrivatePeerSelector(
-                  targets: state?.targets ?? [],
+                  targets: targets,
                   selected: app.status.privateTargetPeerId.isNotEmpty
                       ? app.status.privateTargetPeerId
                       : app.selectedPrivatePeer,

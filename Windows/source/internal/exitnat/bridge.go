@@ -21,6 +21,7 @@ import (
 )
 
 type BridgedConfig struct {
+	HostAccess      func(tunnellease.Lease) bool
 	TUN             tun.Device
 	Control         netip.AddrPort
 	Limit           int
@@ -56,7 +57,11 @@ func NewBridgedResources(c BridgedConfig) (*BridgedResources, error) {
 	}
 	r := &BridgedResources{bySource: make(map[netip.Addr]bridgeLease), install: c.Install, remove: c.Remove}
 	var err error
-	r.bridge, err = exitbridge.New(exitbridge.Config{TUN: c.TUN, Control: c.Control, Limit: c.Limit, Forward: r.forward, Traffic: c.Traffic})
+	r.bridge, err = exitbridge.New(exitbridge.Config{TUN: c.TUN, Control: c.Control, Limit: c.Limit, Forward: r.forward, Traffic: c.Traffic,
+		HostAccess: func(source netip.Addr) bool {
+			resources := r.resources.Load()
+			return resources != nil && resources.HostAccess(source, c.HostAccess)
+		}})
 	if err != nil {
 		return nil, err
 	}

@@ -326,6 +326,9 @@ func (r *Registry) Lookup(subject peer.ID) (Registration, bool) {
 }
 
 func (r *Registry) Sample(country string, limit int, excluded map[peer.ID]struct{}) ([]Candidate, error) {
+	return r.sample(country, limit, excluded, "")
+}
+func (r *Registry) sample(country string, limit int, excluded map[peer.ID]struct{}, requester peer.ID) ([]Candidate, error) {
 	if r.private {
 		return nil, ErrUnauthorized
 	}
@@ -341,7 +344,7 @@ func (r *Registry) Sample(country string, limit int, excluded map[peer.ID]struct
 	bucket := r.countries[country]
 	candidates := make([]Candidate, 0, min(limit, len(bucket)))
 	for subject := range bucket {
-		if _, skip := excluded[subject]; skip {
+		if _, skip := excluded[subject]; skip || subject == requester {
 			continue
 		}
 		registration := r.registrations[subject]
