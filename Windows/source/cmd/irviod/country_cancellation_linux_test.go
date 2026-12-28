@@ -20,7 +20,7 @@ func TestDesktopCommandCancelsDiscoveryBeforeTakingOwnership(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	queryDone := make(chan struct{})
-	d := &desktopController{discoveryCancel: cancel, discoveryDone: queryDone}
+	d := &desktopController{discovery: &countryDiscovery{cancel: cancel, done: queryDone}}
 	if d.Status().State != irvioruntime.StateIdle {
 		t.Fatal("discovery changed connection intent")
 	}

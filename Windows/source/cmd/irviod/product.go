@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -315,8 +316,7 @@ type desktopController struct {
 
 	mu                 sync.Mutex
 	discoveryMu        sync.Mutex
-	discoveryCancel    context.CancelFunc
-	discoveryDone      chan struct{}
+	discovery          *countryDiscovery
 	daemon             desktopDaemon
 	idleProbe          desktopDaemon
 	idleCleanupPending bool
@@ -391,14 +391,28 @@ func (d *desktopController) statusLocked() (status irvioruntime.Status) {
 	return irvioruntime.Status{State: irvioruntime.StateIdle, ProtectedMode: killswitch.StateVPNOff, UpdatedAt: time.Now().UTC()}
 }
 
-func (d *desktopController) AvailableCountries(ctx context.Context, refresh bool) (result rendezvous.AvailableCountries, resultErr error) {
+// A probe belongs to all concurrent readers, not to the first API connection.
+type countryDiscovery struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	readers int
+	result  rendezvous.AvailableCountries
+	err     error
+}
+
+func (d *desktopController) AvailableCountries(ctx context.Context, refresh bool) (rendezvous.AvailableCountries, error) {
 	d.discoveryMu.Lock()
-	if d.discoveryDone != nil {
+	if err := ctx.Err(); err != nil {
+		d.discoveryMu.Unlock()
+		return rendezvous.AvailableCountries{}, err
+	}
+	if call := d.discovery; call != nil {
 		select {
-		case <-d.discoveryDone:
+		case <-call.done:
 		default:
+			call.readers++
 			d.discoveryMu.Unlock()
-			return rendezvous.AvailableCountries{}, fmt.Errorf("country discovery already in progress")
+			return d.waitCountries(ctx, call)
 		}
 	}
 	d.mu.Lock()
@@ -412,19 +426,47 @@ func (d *desktopController) AvailableCountries(ctx context.Context, refresh bool
 		d.discoveryMu.Unlock()
 		return rendezvous.AvailableCountries{}, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	d.discoveryCancel = cancel
-	done := make(chan struct{})
-	d.discoveryDone = done
+	probeCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	call := &countryDiscovery{done: make(chan struct{}), cancel: cancel, readers: 1}
+	d.discovery = call
 	d.mu.Unlock()
 	d.discoveryMu.Unlock()
-	defer close(done)
-	defer cancel()
-	defer func() {
-		if resultErr == nil && ctx.Err() == nil {
-			result = d.countryView.observe(result, time.Now())
+	go func() {
+		defer close(call.done)
+		defer cancel()
+		call.result, call.err = d.discoverCountries(probeCtx, refresh)
+		if call.err == nil {
+			call.err = probeCtx.Err()
+		}
+		if call.err == nil {
+			call.result = d.countryView.observe(call.result, time.Now())
 		}
 	}()
+	return d.waitCountries(ctx, call)
+}
+
+func (d *desktopController) waitCountries(ctx context.Context, call *countryDiscovery) (rendezvous.AvailableCountries, error) {
+	select {
+	case <-ctx.Done():
+		d.discoveryMu.Lock()
+		call.readers--
+		if call.readers == 0 {
+			call.cancel()
+			<-call.done
+		}
+		d.discoveryMu.Unlock()
+		return rendezvous.AvailableCountries{}, ctx.Err()
+	case <-call.done:
+		if err := ctx.Err(); err != nil {
+			return rendezvous.AvailableCountries{}, err
+		}
+		result := call.result
+		result.Codes = slices.Clone(result.Codes)
+		return result, call.err
+	}
+}
+
+func (d *desktopController) discoverCountries(ctx context.Context, refresh bool) (rendezvous.AvailableCountries, error) {
 	if d.startupRollback {
 		return rendezvous.AvailableCountries{Status: rendezvous.AvailableCountriesUnavailable, GeneratedAt: time.Now().UTC()}, nil
 	}
@@ -450,7 +492,7 @@ func (d *desktopController) AvailableCountries(ctx context.Context, refresh bool
 	return d.queryIdleCountries(ctx, probe, addresses...)
 }
 
-// discoveryDone fences the whole query; its resource owner also survives a failed Close.
+// The shared probe owns cleanup even if Close fails.
 func (d *desktopController) queryIdleCountries(ctx context.Context, probe desktopDaemon, addresses ...string) (rendezvous.AvailableCountries, error) {
 	d.mu.Lock()
 	if d.idleProbe != nil {
@@ -791,9 +833,10 @@ func (d *desktopController) Close(ctx context.Context) error {
 
 func (d *desktopController) lockCommand() {
 	d.discoveryMu.Lock()
-	if d.discoveryCancel != nil {
-		d.discoveryCancel()
-		<-d.discoveryDone
+	if call := d.discovery; call != nil {
+		call.cancel()
+		<-call.done
+		d.discovery = nil
 	}
 	d.mu.Lock()
 	d.cacheStatus(d.statusLocked())

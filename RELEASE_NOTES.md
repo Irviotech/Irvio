@@ -1,6 +1,12 @@
-# IRVIO 2.0.1228 — Ubuntu and Windows 11
+# IRVIO 2.0.1229 — Ubuntu and Windows 11
 
 [Release downloads and upgrade instructions](https://github.com/Irviotech/Irvio/releases/latest) · [All releases](https://github.com/Irviotech/Irvio/releases)
+
+Overlapping location requests now share one country lookup. Previously a second request could fail and clear the Global VPN list while the first was still running. Canceling one request no longer interrupts the others. No bootstrap server update is required.
+
+Одновременные запросы списка стран теперь используют один опрос сети. Раньше второй запрос мог завершиться ошибкой и очистить список Global VPN, пока выполнялся первый. Отмена одного запроса больше не мешает остальным. Обновлять bootstrap-серверы не нужно.
+
+## IRVIO 2.0.1228
 
 An unanswered M12 ICE handshake now releases its pending slot and provisional lease at the existing 30-second activation deadline. Established tunnels are not limited to 30 seconds. Both desktop packages include the updated server payload for Deploy SRV.
 

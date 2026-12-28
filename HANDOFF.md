@@ -2,16 +2,16 @@
 
 В `main` каталоги [Linux/source](Linux/source/) и [Windows/source](Windows/source/)
 соответствуют соответственно деревьям `Linux` и `Windows` эталонного коммита
-`65c34d0df08175eb31d3865663e455dc21175972`. Это отдельный коммит разработки,
+`c1e2a9a213f47cc3196f2341fa73ce2d3cd04ed3`. Это отдельный коммит разработки,
 а не SHA коммита публикации на GitHub. Деревья сверены по Git tree ID:
 
 | Каталог | Git tree ID |
 | --- | --- |
-| Linux/source | `7113baa31a4604968f5ad9a8f1b75924fc25168a` |
-| Windows/source | `6e1c93841d2be2c70dff09e66cae50dc9ae2da94` |
+| Linux/source | `4e8a7e245cdd8813af517dd21df5a4d35627e0fd` |
+| Windows/source | `c008e7fd026cd683914923c07a59eeff54d476d5` |
 
 Актуальные установщики находятся в [GitHub Releases](https://github.com/Irviotech/Irvio/releases/latest).
-В выпуске `v2.0.1228` исправлено ожидание входящего ICE-соединения на Exit.
+В выпуске `v2.0.1229` исправлена ошибка при одновременном обновлении списка стран.
 Обновлены оба установщика и вложенный пакет Deploy SRV.
 Корневой `SHA256SUMS` относится к файлам репозитория; для
 скачанных установщиков используйте `SHA256SUMS` из соответствующего выпуска.

@@ -192,8 +192,8 @@ func TestProductIdleProbeCommandWaitsForFailedCleanup(t *testing.T) {
 	d := idleOwnerController(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	d.discoveryCancel = cancel
-	d.discoveryDone = make(chan struct{})
+	call := &countryDiscovery{cancel: cancel, done: make(chan struct{})}
+	d.discovery = call
 	queryStarted, cleanupStarted, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
@@ -215,7 +215,7 @@ func TestProductIdleProbeCommandWaitsForFailedCleanup(t *testing.T) {
 	go func() {
 		_, err := d.queryIdleCountries(ctx, probe)
 		queryDone <- err
-		close(d.discoveryDone)
+		close(call.done)
 	}()
 	select {
 	case <-queryStarted:

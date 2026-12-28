@@ -153,9 +153,8 @@ func TestPrivateStateReadDoesNotCancelDiscoveryOrWaitForLifecycle(t *testing.T) 
 	d := privateLifecycleController(t)
 	defer d.Close(context.Background())
 	canceled := false
-	d.discoveryCancel = func() { canceled = true }
-	d.discoveryDone = make(chan struct{})
-	close(d.discoveryDone)
+	d.discovery = &countryDiscovery{cancel: func() { canceled = true }, done: make(chan struct{})}
+	close(d.discovery.done)
 	if _, err := d.PrivateState(context.Background(), 0, 32); err != nil {
 		t.Fatal(err)
 	}
