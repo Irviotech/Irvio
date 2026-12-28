@@ -27,6 +27,12 @@
 
 <p align="center">English · <a href="README_RU.md">Русский</a></p>
 
+<p align="center">
+  <a href="docs/assets/Screenshot1.png"><img src="docs/assets/Screenshot1.png" width="32%" alt="Global VPN with Czechia selected"></a>
+  <a href="docs/assets/Screenshot2.png"><img src="docs/assets/Screenshot2.png" width="32%" alt="Private VPN: share your internet or connect to a friend"></a>
+  <a href="docs/assets/Screenshot3.png"><img src="docs/assets/Screenshot3.png" width="32%" alt="Deploy SRV server options"></a>
+</p>
+
 Sources: [Linux](Linux/source/) · [Windows](Windows/source/). [Download the latest Ubuntu and Windows 11 release](https://github.com/Irviotech/Irvio/releases/latest) (SHA-256 checksums included). On Windows, choose **Shutdown IRVIO**, uninstall the previous version, then run the new **MSI**. If you have **2.0.1226**, apply the [2.0.1227 uninstall patch](https://github.com/Irviotech/Irvio/releases/tag/v2.0.1227) before removing it. Normal removal keeps your profile.
 
 > [!WARNING]
