@@ -33,11 +33,6 @@
   <a href="docs/assets/Screenshot3.png"><img src="docs/assets/Screenshot3.png" width="32%" alt="Deploy SRV server options"></a>
 </p>
 
-Sources: [Linux](Linux/source/) · [Windows](Windows/source/). [Download the latest Ubuntu and Windows 11 release](https://github.com/Irviotech/Irvio/releases/latest) (SHA-256 checksums included). On Windows, choose **Shutdown IRVIO**, uninstall the previous version, then run the new **MSI**. If you have **2.0.1226**, apply the [2.0.1227 uninstall patch](https://github.com/Irviotech/Irvio/releases/tag/v2.0.1227) before removing it. Normal removal keeps your profile.
-
-> [!WARNING]
-> You might encounter some teething issues regarding network stability—apologies for that; it is, after all, a beta.
-> In **Global VPN**, connecting also turns your device into an Exit Node for other participants. Their traffic may reach the internet through your public IP address. In **Private VPN**, you choose separately whether to share your connection with friends or connect through a friend. Friends you grant access to will also reach the internet through your public IP. Only share invitations with people you trust.
 
 <a id="about"></a>
 
