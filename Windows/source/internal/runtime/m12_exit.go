@@ -272,7 +272,8 @@ func (p m12OfferProcessor) ProcessOffer(ctx context.Context, end sessionestablis
 		RemotePeer: end.RemotePeer, Local: prepared, RemoteDescription: offer.Description.Clone(),
 		Purpose: offer.Purpose, LocalRole: icesession.RoleControlled, RemoteRole: offer.Role,
 	}
-	attemptContext, cancelAttempt := context.WithCancel(server.ctx)
+	// Pion Accept can keep waiting after ICE fails; bound it to this provisional lease.
+	attemptContext, cancelAttempt := context.WithDeadline(server.ctx, activationDeadline)
 	select {
 	case server.slots <- struct{}{}:
 		services.workers.Add(1)

@@ -1,4 +1,12 @@
-# IRVIO 1.0 — Linux and Windows
+# IRVIO 2.0.1228 — Ubuntu and Windows 11
+
+[Release downloads and upgrade instructions](https://github.com/Irviotech/Irvio/releases/latest) · [All releases](https://github.com/Irviotech/Irvio/releases)
+
+An unanswered M12 ICE handshake now releases its pending slot and provisional lease at the existing 30-second activation deadline. Established tunnels are not limited to 30 seconds. Both desktop packages include the updated server payload for Deploy SRV.
+
+Если клиент не завершил согласование ICE, Exit освобождает слот и временную аренду по истечении 30 секунд. На время работы установленного туннеля этот срок не влияет. Оба установщика включают обновлённый пакет сервера для Deploy SRV.
+
+## Archive: IRVIO 1.0 — Linux and Windows
 
 This release publishes the 2026-10-31 handoff: current cross-platform sources,
 the latest prepared Ubuntu tarball and the latest prepared Windows MSI.
