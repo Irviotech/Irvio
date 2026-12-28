@@ -157,24 +157,6 @@ IRVIO doesn't use a single central VPN gateway.
 
 Don't publish logs, dumps, or other diagnostic data in Issues without checking what they contain first.
 
-<a id="technology"></a>
-
-## Technology behind IRVIO
-
-| Component | Purpose |
-|---|---|
-| **AmneziaWG** | An obfuscated encrypted tunnel based on WireGuard |
-| **go-libp2p** | P2P connectivity and node identity |
-| **Kademlia / DHT** | Distributed discovery of participants and node announcements |
-| **Rendezvous, STUN, and ICE** | Peer discovery and establishing connections through NAT |
-| **One-hop traffic path** | Traffic goes directly from client to Exit Node |
-| **systemd** | Daemon and server service management on Ubuntu |
-| **Windows services / WFP** | Daemon lifecycle and ProtectedMode on Windows |
-
-IRVIO encryption protects the connection between the client and the Exit Node. Once traffic leaves the tunnel, external services see that node's IP, and keeping the content confidential still depends on HTTPS or other end-to-end encryption at the application layer.
-
-<a id="quick-start"></a>
-
 ## Quick Start
 
 It really is quick! First, download the latest release for your platform. After that, you've got a couple of options!
